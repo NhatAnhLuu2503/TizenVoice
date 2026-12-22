@@ -1,0 +1,118 @@
+package com.giongnoi.tizentube;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Đọc chữ trên màn hình Google Assistant rồi chuyển lệnh YouTube sang TizenTube. */
+public class VoiceService extends AccessibilityService {
+    private static final String ASSISTANT = "com.google.android.katniss";
+    private static final String OFFICIAL_YOUTUBE = "com.google.android.youtube.tv";
+    /** Chờ chữ ngừng thay đổi (người dùng nói xong) rồi mới xử lý. */
+    private static final long SETTLE_MS = 1500;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private String pending;       // câu đang chờ xử lý
+    private String pendingQuery;
+    private String lastDone = "";
+    private long lastDoneAt;
+    private String lastSeen = "";
+
+    private final Runnable act = () -> {
+        if (pendingQuery == null) return;
+        String query = pendingQuery;
+        lastDone = pending;
+        lastDoneAt = System.currentTimeMillis();
+        pendingQuery = null;
+        Toast.makeText(this, "Bạn nói: " + lastDone, Toast.LENGTH_LONG).show();
+        performGlobalAction(GLOBAL_ACTION_BACK); // đóng bảng Assistant
+        handler.postDelayed(() -> TizenTube.open(this, query), 500);
+    };
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent event) {
+        String source = String.valueOf(event.getPackageName());
+
+        // Assistant tự mở YouTube chính thức ngay sau lệnh: đưa TizenTube lên lại.
+        if (OFFICIAL_YOUTUBE.equals(source)) {
+            if (pendingQuery != null) {
+                handler.removeCallbacks(act);
+                act.run();
+            }
+            return;
+        }
+        if (!ASSISTANT.equals(source)) return;
+
+        List<String[]> texts = new ArrayList<>();
+        for (AccessibilityWindowInfo window : getWindows()) {
+            collect(window.getRoot(), texts);
+        }
+        if (texts.isEmpty()) collect(getRootInActiveWindow(), texts);
+        remember(texts);
+
+        // Ưu tiên ô chứa câu vừa nói (theo tên view), sau đó mới đến chữ khác.
+        if (!pick(texts, true)) pick(texts, false);
+    }
+
+    private boolean pick(List<String[]> texts, boolean onlyQueryViews) {
+        for (String[] item : texts) {
+            String id = item[0], text = item[1];
+            if (onlyQueryViews && !id.matches("(?i).*(query|transcri|utterance|speech|recogni).*")) continue;
+            String lower = Command.clean(text);
+            // Bỏ câu gợi ý của Assistant.
+            if (lower.startsWith("thử ") || lower.startsWith("try ") || lower.startsWith("nói ")
+                    || text.startsWith("\"") || text.startsWith("“") || text.length() > 100) continue;
+            String query = Command.youtubeQuery(text);
+            if (query == null) {
+                // Ô câu nói đổi thành lệnh khác (giờ, thời tiết...): huỷ, để mặc định.
+                if (onlyQueryViews) {
+                    handler.removeCallbacks(act);
+                    pendingQuery = null;
+                    return true;
+                }
+                continue;
+            }
+            if (text.equals(lastDone) && System.currentTimeMillis() - lastDoneAt < 8000) return true;
+            if (!text.equals(pending) || pendingQuery == null) {
+                pending = text;
+                pendingQuery = query;
+                handler.removeCallbacks(act);
+                handler.postDelayed(act, SETTLE_MS);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void collect(AccessibilityNodeInfo node, List<String[]> out) {
+        if (node == null || !ASSISTANT.contentEquals(String.valueOf(node.getPackageName()))) return;
+        CharSequence text = node.getText();
+        if (text != null && text.toString().trim().length() > 1) {
+            out.add(new String[] {String.valueOf(node.getViewIdResourceName()), text.toString().trim()});
+        }
+        for (int i = 0; i < node.getChildCount(); i++) collect(node.getChild(i), out);
+    }
+
+    /** Lưu những chữ đọc được để xem lại trong app khi cần chỉnh. */
+    private void remember(List<String[]> texts) {
+        StringBuilder b = new StringBuilder();
+        for (String[] t : texts) b.append(t[1]).append("   [").append(t[0]).append("]\n");
+        String seen = b.toString();
+        if (seen.isEmpty() || seen.equals(lastSeen)) return;
+        lastSeen = seen;
+        SharedPreferences prefs = getSharedPreferences("log", MODE_PRIVATE);
+        String all = seen + "---\n" + prefs.getString("seen", "");
+        prefs.edit().putString("seen", all.substring(0, Math.min(all.length(), 4000))).apply();
+    }
+
+    @Override
+    public void onInterrupt() {}
+}
