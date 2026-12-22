@@ -18,8 +18,36 @@ final class Store {
     static boolean intercept(Context c) { return get(c).getBoolean("intercept", true); }
     static boolean resend(Context c) { return get(c).getBoolean("resend", true); }
     static boolean toast(Context c) { return get(c).getBoolean("toast", true); }
-    static int debounce(Context c) { return get(c).getInt("debounce", 1500); }
+    static int debounce(Context c) { return get(c).getInt("wait", 700); }
     static int resendDelay(Context c) { return get(c).getInt("resendDelay", 2500); }
+
+    static boolean beep(Context c) { return get(c).getBoolean("beep", false); }
+    static boolean close(Context c) { return get(c).getBoolean("close", true); }
+
+    static String[] favorites(Context c) {
+        String raw = get(c).getString("favorites", "");
+        return raw.isEmpty() ? new String[0] : raw.split("\n");
+    }
+
+    static void addFavorite(Context c, String query) {
+        String q = query.replaceAll("[\\t\\n]", " ").trim();
+        if (q.isEmpty()) return;
+        StringBuilder all = new StringBuilder(q);
+        for (String old : favorites(c)) {
+            if (!old.equals(q)) all.append('\n').append(old);
+        }
+        get(c).edit().putString("favorites", all.toString()).apply();
+    }
+
+    static void removeFavorite(Context c, String query) {
+        StringBuilder all = new StringBuilder();
+        for (String old : favorites(c)) {
+            if (old.equals(query)) continue;
+            if (all.length() > 0) all.append('\n');
+            all.append(old);
+        }
+        get(c).edit().putString("favorites", all.toString()).apply();
+    }
 
     static String extra(Context c) { return get(c).getString("extra", ""); }
     static String keep(Context c) { return get(c).getString("keep", ""); }
@@ -41,6 +69,8 @@ final class Store {
         for (int i = 0; i < old.length && i < 29; i++) {
             if (!old[i].isEmpty()) all.append('\n').append(old[i]);
         }
-        get(c).edit().putString("history", all.toString()).apply();
+        SharedPreferences.Editor editor = get(c).edit().putString("history", all.toString());
+        if (query != null) editor.putInt("count", get(c).getInt("count", 0) + 1);
+        editor.apply();
     }
 }

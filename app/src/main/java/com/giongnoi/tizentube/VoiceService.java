@@ -2,6 +2,8 @@ package com.giongnoi.tizentube;
 
 import android.accessibilityservice.AccessibilityService;
 import android.content.SharedPreferences;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.accessibility.AccessibilityEvent;
@@ -39,16 +41,29 @@ public class VoiceService extends AccessibilityService {
             Toast.makeText(this, "Bạn nói: " + lastDone, Toast.LENGTH_LONG).show();
         }
         Store.addHistory(this, lastDone, query);
-        performGlobalAction(GLOBAL_ACTION_BACK); // đóng bảng Assistant
+        if (Store.beep(this)) beep();
+        boolean close = Store.close(this);
+        if (close) performGlobalAction(GLOBAL_ACTION_BACK); // đóng bảng Assistant
+        long gap = close ? 150 : 0;
         boolean cold = System.currentTimeMillis() - tubeSeenAt > COLD_AFTER_MS;
         handler.postDelayed(() -> {
             TizenTube.open(this, query);
             tubeSeenAt = System.currentTimeMillis();
-        }, 500);
+        }, gap);
         if (cold && !query.isEmpty() && Store.resend(this)) {
-            handler.postDelayed(() -> TizenTube.open(this, query), 500 + Store.resendDelay(this));
+            handler.postDelayed(() -> TizenTube.open(this, query), gap + Store.resendDelay(this));
         }
     };
+
+    private void beep() {
+        try {
+            ToneGenerator tone = new ToneGenerator(AudioManager.STREAM_MUSIC, 60);
+            tone.startTone(ToneGenerator.TONE_PROP_ACK, 150);
+            handler.postDelayed(tone::release, 400);
+        } catch (RuntimeException ignored) {
+            // Một số TV không tạo được âm báo.
+        }
+    }
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {

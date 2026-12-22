@@ -9,6 +9,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
+import android.speech.RecognizerIntent;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
@@ -24,6 +25,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayList;
 import java.util.function.Consumer;
 
 public class MainActivity extends Activity {
@@ -36,8 +38,8 @@ public class MainActivity extends Activity {
     private static final int RED = 0xFFFF9E96;
     private static final int[] ACCENTS = {0xFFE86A60, 0xFF4C8DF6, 0xFF9B6CF0, 0xFF1FA971};
     private static final String[] ACCENT_NAMES = {"San hô", "Xanh dương", "Tím", "Xanh lá"};
-    private static final String[] TABS = {"Trang chủ", "Lịch sử", "Từ khoá", "Cài đặt", "Trợ giúp"};
-    private static final String[] ICONS = {"⌂", "↺", "✎", "⚙", "?"};
+    private static final String[] TABS = {"Trang chủ", "Yêu thích", "Lịch sử", "Từ khoá", "Cài đặt", "Trợ giúp"};
+    private static final String[] ICONS = {"⌂", "★", "↺", "✎", "⚙", "?"};
 
     private int tab;
     private int accent;
@@ -90,9 +92,10 @@ public class MainActivity extends Activity {
         page.setClipToPadding(false);
         page.addView(text(TABS[tab], 26, Color.WHITE, true));
         if (tab == 0) home(page);
-        else if (tab == 1) history(page);
-        else if (tab == 2) words(page);
-        else if (tab == 3) settings(page);
+        else if (tab == 1) favorites(page);
+        else if (tab == 2) history(page);
+        else if (tab == 3) words(page);
+        else if (tab == 4) settings(page);
         else help(page);
         scroll.addView(page);
         root.addView(scroll, new LinearLayout.LayoutParams(0, -1, 1));
@@ -145,6 +148,7 @@ public class MainActivity extends Activity {
         hero.setPadding(dp(20), dp(18), dp(20), dp(18));
         hero.setBackground(shape(CARD, on && installed && !paused ? GREEN : RED, 2));
         hero.addView(text(state, 20, Color.WHITE, true));
+        hero.addView(text("Đã chuyển " + Store.get(this).getInt("count", 0) + " lệnh", 13, MUTED, false), top(4));
         hero.addView(text("Trợ năng: " + (on ? "Đang bật" : "Đang tắt") + "   •   TizenTube: "
                 + (installed ? "Đã cài" : "Chưa cài"), 13, MUTED, false), top(6));
         page.addView(hero, top(14));
@@ -159,10 +163,43 @@ public class MainActivity extends Activity {
         page.addView(nav("open", "Mở TizenTube", "Vào trang chính", "Mở",
                 () -> TizenTube.open(this, "")), top(10));
 
+        page.addView(nav("speak", "Nói để tìm", "Dùng nhận giọng nói của TV ngay trong app", "Nói",
+                this::speak), top(10));
+
         page.addView(section("Tìm nhanh"), top(18));
         input(page, "search", "Nhập từ cần tìm trên TizenTube", "", "Tìm", value -> {
             if (!value.isEmpty()) TizenTube.open(this, value);
         });
+    }
+
+    private void favorites(LinearLayout page) {
+        page.addView(section("Thêm mục yêu thích"), top(14));
+        input(page, "fav", "ví dụ: nhạc bolero", "", "Thêm", value -> {
+            Store.addFavorite(this, value);
+            render("fav");
+        });
+        String[] items = Store.favorites(this);
+        if (items.length == 0) {
+            page.addView(text("Chưa có mục nào.", 15, MUTED, false), top(14));
+        }
+        for (int i = 0; i < items.length; i++) {
+            String query = items[i];
+            LinearLayout line = row();
+            line.setClipChildren(false);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.addView(nav("f" + i, query, "Mở trên TizenTube", "Mở",
+                    () -> TizenTube.open(this, query)), new LinearLayout.LayoutParams(0, -2, 1));
+            TextView remove = text("Xóa", 14, Color.WHITE, true);
+            remove.setPadding(dp(18), dp(14), dp(18), dp(14));
+            button(remove, "x" + i, CARD, () -> {
+                Store.removeFavorite(this, query);
+                render("tab1");
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+            p.leftMargin = dp(10);
+            line.addView(remove, p);
+            page.addView(line, top(8));
+        }
     }
 
     private void history(LinearLayout page) {
@@ -171,20 +208,29 @@ public class MainActivity extends Activity {
             page.addView(text("Chưa có lệnh nào.", 15, MUTED, false), top(14));
             return;
         }
-        page.addView(text("Chọn một dòng để mở lại trên TizenTube.", 13, MUTED, false), top(6));
+        page.addView(text("Chọn một dòng để mở lại. Nhấn giữ OK để thêm vào Yêu thích.", 13, MUTED, false),
+                top(6));
         String[] items = raw.split("\n");
         for (int i = 0; i < items.length; i++) {
             String[] p = items[i].split("\t");
             if (p.length < 3) continue;
             boolean canReplay = p.length > 3;
             String tag = "h" + i;
-            page.addView(nav(tag, p[1], p[0] + "  •  " + p[2], canReplay ? "Mở lại" : "—", () -> {
+            View item = nav(tag, p[1], p[0] + "  •  " + p[2], canReplay ? "Mở lại" : "—", () -> {
                 if (canReplay) TizenTube.open(this, p[3].trim());
-            }), top(8));
+            });
+            if (canReplay && !p[3].trim().isEmpty()) {
+                item.setOnLongClickListener(v -> {
+                    Store.addFavorite(this, p[3]);
+                    Toast.makeText(this, "Đã thêm vào Yêu thích", Toast.LENGTH_SHORT).show();
+                    return true;
+                });
+            }
+            page.addView(item, top(8));
         }
         page.addView(nav("clear", "Xóa toàn bộ lịch sử", "Không thể hoàn tác", "Xóa", () -> {
             Store.get(this).edit().remove("history").remove("seen").apply();
-            render("tab1");
+            render("tab2");
         }), top(16));
     }
 
@@ -214,8 +260,11 @@ public class MainActivity extends Activity {
                 expanded ? "Câu có \"video\", \"nhạc\", \"xem\", \"nghe\"" : "Chỉ khi nói \"YouTube\"",
                 expanded ? "Mở rộng" : "Chính xác", () -> flip("expanded", expanded, "mode")), top(14));
         int wait = Store.debounce(this);
-        page.addView(nav("debounce", "Chờ nói xong", "Tăng nếu app mở khi bạn chưa nói hết",
-                wait + " ms", () -> cycle("debounce", wait, "debounce", 950, 1500, 2000, 2500)), top(10));
+        page.addView(nav("wait", "Tốc độ gửi lệnh", "Chọn chậm hơn nếu câu bị cắt giữa chừng",
+                wait + " ms", () -> cycle("wait", wait, "wait", 300, 500, 700, 1000, 1500)), top(10));
+        page.addView(toggle("close", "Đóng bảng Assistant", "Tắt để mở TizenTube ngay, nhanh hơn một chút",
+                Store.close(this)), top(10));
+        page.addView(toggle("beep", "Âm báo khi nhận lệnh", "Kêu một tiếng ngắn", Store.beep(this)), top(10));
         page.addView(toggle("intercept", "Chặn YouTube gốc",
                 "Assistant tự mở YouTube thì chuyển sang TizenTube", Store.intercept(this)), top(10));
         boolean resend = Store.resend(this);
@@ -283,6 +332,28 @@ public class MainActivity extends Activity {
 
     private View toggle(String key, String title, String sub, boolean on) {
         return nav(key, title, sub, on ? "BẬT" : "TẮT", () -> flip(key, on, key));
+    }
+
+    private void speak() {
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN");
+        try {
+            startActivityForResult(intent, 1);
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "TV này không hỗ trợ nói trong app", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != 1 || result != RESULT_OK || data == null) return;
+        ArrayList<String> heard = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        if (heard == null || heard.isEmpty()) return;
+        // Đang ở trong app nên mọi câu đều là từ cần tìm.
+        String query = Store.route(this, heard.get(0));
+        TizenTube.open(this, query == null ? heard.get(0) : query);
     }
 
     private View nav(String tag, String title, String sub, String value, Runnable run) {
