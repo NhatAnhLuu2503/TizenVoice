@@ -1,5 +1,11 @@
 name: Build APK
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -10,8 +16,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
         with: { gradle-version: "8.9" }
       - run: gradle --no-daemon assembleDebug
+      - run: cp app/build/outputs/apk/debug/app-debug.apk TizenVoice.apk
       - uses: actions/upload-artifact@v6
         with:
-          name: GiongNoiTizenTube-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          name: TizenVoice-apk
+          path: TizenVoice.apk
+      - name: Tạo Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "v2.0.${{ github.run_number }}" TizenVoice.apk
+          --target "${{ github.sha }}"
+          --title "Tizen Voice 2.0.${{ github.run_number }}"
+          --notes "Tải TizenVoice.apk rồi cài lên Google TV."
