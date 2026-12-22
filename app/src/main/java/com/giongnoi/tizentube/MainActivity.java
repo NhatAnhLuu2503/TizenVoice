@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
@@ -30,11 +31,9 @@ import java.util.ArrayList;
 import java.util.function.Consumer;
 
 public class MainActivity extends Activity {
-    private static final int BG = 0xFF151A24;
     private static final int SIDE = 0xFF1D2331;
     private static final int CARD = 0xFF262E3F;
-    private static final int LINE = 0xFF38435A;
-    private static final int MUTED = 0xFFA9B4C8;
+    private static final int MUTED = 0xFFD0D6E6;
     private static final int GREEN = 0xFF6EE7A8;
     private static final int RED = 0xFFFF9E96;
     private static final int[] ACCENTS = {0xFFE86A60, 0xFF4C8DF6, 0xFF9B6CF0, 0xFF1FA971};
@@ -46,6 +45,7 @@ public class MainActivity extends Activity {
     private int tab;
     private int accent;
     private ScrollView scroll;
+    private LinearLayout bar;
     private String testResult = "";
 
     @Override
@@ -67,13 +67,19 @@ public class MainActivity extends Activity {
         render("tab" + tab);
     }
 
-    /** Nút Back: về Trang chủ trước khi thoát. */
+    /** Nút Back: nhảy về thanh tab, rồi về Trang chủ, rồi mới thoát. */
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK && tab != 0) {
-            tab = 0;
-            render("tab0");
-            return true;
+        if (keyCode == KeyEvent.KEYCODE_BACK && bar != null) {
+            if (!bar.hasFocus()) {
+                View current = bar.findViewWithTag("tab" + tab);
+                if (current != null && current.requestFocus()) return true;
+            }
+            if (tab != 0) {
+                tab = 0;
+                render("tab0");
+                return true;
+            }
         }
         return super.onKeyUp(keyCode, event);
     }
@@ -83,17 +89,17 @@ public class MainActivity extends Activity {
         int y = scroll == null || focusTag.startsWith("tab") ? 0 : scroll.getScrollY();
         accent = ACCENTS[Store.get(this).getInt("accent", 0)];
 
-        LinearLayout root = row();
-        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[] {blend(BG, accent, 0.16f), BG, BG}));
-        root.addView(sidebar(), new LinearLayout.LayoutParams(dp(208), -1));
+        LinearLayout root = column();
+        root.setBackground(wallpaper());
 
         scroll = new ScrollView(this);
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(dp(28));
         LinearLayout page = column();
-        page.setPadding(dp(28), dp(24), dp(36), dp(36));
+        page.setPadding(dp(48), dp(24), dp(48), dp(24));
         page.setClipChildren(false);
         page.setClipToPadding(false);
-        page.addView(text(TABS[tab], 26, Color.WHITE, true));
+        page.addView(header());
         if (tab == 0) home(page);
         else if (tab == 1) favorites(page);
         else if (tab == 2) history(page);
@@ -101,7 +107,13 @@ public class MainActivity extends Activity {
         else if (tab == 4) settings(page);
         else help(page);
         scroll.addView(page);
-        root.addView(scroll, new LinearLayout.LayoutParams(0, -1, 1));
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        bar = tabBar();
+        LinearLayout.LayoutParams dock = new LinearLayout.LayoutParams(-2, -2);
+        dock.gravity = Gravity.CENTER_HORIZONTAL;
+        dock.setMargins(0, dp(6), 0, dp(16));
+        root.addView(bar, dock);
         setContentView(root);
 
         View target = root.findViewWithTag(focusTag);
@@ -111,37 +123,78 @@ public class MainActivity extends Activity {
         current.post(() -> current.scrollTo(0, y));
     }
 
-    private View sidebar() {
-        LinearLayout side = column();
-        side.setBackgroundColor(SIDE);
-        side.setPadding(dp(16), dp(22), dp(16), dp(16));
-        side.setClipChildren(false);
+    private View header() {
+        LinearLayout line = row();
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_launcher);
+        line.addView(logo, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        TextView title = text(tab == 0 ? "Tizen Voice" : TABS[tab], 24, Color.WHITE, true);
+        title.setPadding(dp(12), 0, 0, 0);
+        line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView chip = text("v" + version(), 12, Color.WHITE, false);
+        chip.setPadding(dp(12), dp(5), dp(12), dp(5));
+        chip.setBackground(shape(0x1FFFFFFF, 0x40FFFFFF, 1));
+        line.addView(chip);
+        return line;
+    }
 
-        LinearLayout brand = row();
-        brand.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(R.drawable.ic_launcher);
-        brand.addView(icon, new LinearLayout.LayoutParams(dp(36), dp(36)));
-        TextView name = text("Tizen Voice", 18, Color.WHITE, true);
-        name.setPadding(dp(10), 0, 0, 0);
-        brand.addView(name);
-        side.addView(brand);
-
+    /** Thanh tab kiểu kính nổi ở cuối màn hình. */
+    private LinearLayout tabBar() {
+        LinearLayout glassBar = row();
+        glassBar.setPadding(dp(8), dp(7), dp(8), dp(7));
+        glassBar.setBackground(glass(0x24FFFFFF, 0x59FFFFFF, 1, 40));
+        glassBar.setElevation(dp(8));
+        glassBar.setClipChildren(false);
+        glassBar.setClipToPadding(false);
         for (int i = 0; i < TABS.length; i++) {
             int index = i;
-            TextView item = text(TABS[i], 15, i == tab ? Color.WHITE : MUTED, i == tab);
-            item.setGravity(Gravity.CENTER_VERTICAL);
-            icon(item, ICONS[i], 20, 0);
-            item.setPadding(dp(14), dp(11), dp(14), dp(11));
+            TextView item = text(TABS[i], 11, Color.WHITE, i == tab);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(dp(8), dp(7), dp(8), dp(6));
+            icon(item, ICONS[i], 22, 1);
             button(item, "tab" + i, i == tab ? accent : SIDE, () -> {
                 tab = index;
                 render("tab" + index);
             });
-            side.addView(item, top(i == 0 ? 22 : 6));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(92), -2);
+            p.leftMargin = dp(i == 0 ? 0 : 4);
+            glassBar.addView(item, p);
         }
-        side.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
-        side.addView(text("Phiên bản " + version(), 11, MUTED, false));
-        return side;
+        return glassBar;
+    }
+
+    /** Nền tối có các mảng màu loang để lớp kính nổi lên. */
+    private Drawable wallpaper() {
+        int width = getResources().getDisplayMetrics().widthPixels;
+        return new LayerDrawable(new Drawable[] {
+                new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {0xFF0F1420, 0xFF1A1630}),
+                blob(accent, 0.12f, 0.05f, width * 0.50f),
+                blob(0xFF3D7BFF, 0.95f, 0.35f, width * 0.45f),
+                blob(0xFFB04CE0, 0.45f, 1.05f, width * 0.45f)});
+    }
+
+    private GradientDrawable blob(int color, float x, float y, float radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        d.setGradientCenter(x, y);
+        d.setGradientRadius(radius);
+        d.setColors(new int[] {alpha(color, 0x99), alpha(color, 0)});
+        return d;
+    }
+
+    private int alpha(int color, int value) {
+        return (color & 0x00FFFFFF) | (value << 24);
+    }
+
+    /** Giả hiệu ứng kính: nền trong, sáng ở mép trên, viền mảnh. */
+    private GradientDrawable glass(int fill, int stroke, int width, int radius) {
+        int a = Color.alpha(fill);
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] {alpha(fill, Math.min(255, a + 0x1C)), fill, alpha(fill, a * 3 / 4)});
+        d.setCornerRadius(dp(radius));
+        d.setStroke(dp(width), stroke);
+        return d;
     }
 
     private void home(LinearLayout page) {
@@ -156,8 +209,9 @@ public class MainActivity extends Activity {
         hero.setGravity(Gravity.CENTER_VERTICAL);
         hero.setPadding(dp(22), dp(20), dp(22), dp(20));
         GradientDrawable glow = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[] {accent, blend(accent, CARD, 0.75f)});
-        glow.setCornerRadius(dp(20));
+                new int[] {alpha(accent, 0xD0), 0x1CFFFFFF});
+        glow.setCornerRadius(dp(28));
+        glow.setStroke(dp(1), 0x59FFFFFF);
         hero.setBackground(glow);
         ImageView mic = new ImageView(this);
         mic.setImageResource(ready ? R.drawable.ic_mic : R.drawable.ic_pause);
@@ -425,7 +479,7 @@ public class MainActivity extends Activity {
         box.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
         TextView pill = text(value, 13, Color.WHITE, true);
         pill.setPadding(dp(14), dp(6), dp(14), dp(6));
-        pill.setBackground(shape(value.equals("TẮT") ? LINE : accent, 0, 0));
+        pill.setBackground(shape(value.equals("TẮT") ? 0x26FFFFFF : alpha(accent, 0xD0), 0x40FFFFFF, 1));
         box.addView(pill);
         button(box, tag, CARD, run);
         return box;
@@ -462,17 +516,21 @@ public class MainActivity extends Activity {
     }
 
     private StateListDrawable states(int color) {
+        boolean plain = color == CARD;
+        boolean idleTab = color == SIDE;
+        int fill = plain ? 0x1CFFFFFF : idleTab ? 0x00FFFFFF : alpha(color, 0xC0);
+        int lit = plain || idleTab ? 0x45FFFFFF : color;
         StateListDrawable s = new StateListDrawable();
-        s.addState(new int[] {android.R.attr.state_focused}, shape(color, Color.WHITE, 3));
-        s.addState(new int[] {android.R.attr.state_pressed}, shape(color, Color.WHITE, 3));
-        s.addState(new int[0], shape(color, color == SIDE ? SIDE : LINE, 1));
+        s.addState(new int[] {android.R.attr.state_focused}, glass(lit, Color.WHITE, 2, 24));
+        s.addState(new int[] {android.R.attr.state_pressed}, glass(lit, Color.WHITE, 2, 24));
+        s.addState(new int[0], idleTab ? shape(fill, 0, 0) : glass(fill, 0x3DFFFFFF, 1, 24));
         return s;
     }
 
     private GradientDrawable shape(int fill, int stroke, int width) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(fill);
-        d.setCornerRadius(dp(14));
+        d.setCornerRadius(dp(24));
         d.setStroke(dp(width), stroke);
         return d;
     }

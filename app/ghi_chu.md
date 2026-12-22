@@ -1,5 +1,6 @@
 ## Phần mới
-- Giao diện mới: thẻ trạng thái, nút lớn, biểu tượng riêng cho từng mục, hiện số phiên bản.
+- Giao diện kính mờ (liquid glass) với thanh tab nổi ở cuối màn hình.
+- Thẻ trạng thái, nút lớn, biểu tượng riêng cho từng mục, hiện số phiên bản.
 - Gửi lệnh nhanh hơn, chỉnh được tốc độ.
 - Yêu thích, Nói để tìm, âm báo, đếm số lệnh.
 - Tên file APK có số phiên bản.
