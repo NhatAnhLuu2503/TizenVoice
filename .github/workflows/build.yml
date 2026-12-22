@@ -2,30 +2,39 @@ name: Build APK
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md']
+    paths-ignore: ['*.md']
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v5
         with: { gradle-version: "8.9" }
+      - name: Lấy khoá ký
+        env:
+          KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          test -n "$KEY" || { echo "::error::Chưa tạo secret SIGNING_KEY"; exit 1; }
+          echo "$KEY" | base64 -d > "$RUNNER_TEMP/tv.keystore"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/tv.keystore" >> "$GITHUB_ENV"
       - run: gradle --no-daemon assembleDebug
-      - run: cp app/build/outputs/apk/debug/app-debug.apk TizenVoice.apk
+      - run: cp app/build/outputs/apk/debug/app-debug.apk "TizenVoice-3.0.$BUILD_NUMBER.apk"
       - uses: actions/upload-artifact@v6
         with:
-          name: TizenVoice-apk
-          path: TizenVoice.apk
+          name: TizenVoice-3.0.${{ github.run_number }}
+          path: TizenVoice-*.apk
       - name: Tạo Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release create "v2.0.${{ github.run_number }}" TizenVoice.apk
+          gh release create "v3.0.$BUILD_NUMBER" "TizenVoice-3.0.$BUILD_NUMBER.apk"
           --target "${{ github.sha }}"
-          --title "Tizen Voice 2.0.${{ github.run_number }}"
-          --notes "Tải TizenVoice.apk rồi cài lên Google TV."
+          --title "Tizen Voice 3.0.$BUILD_NUMBER"
+          --notes-file app/ghi_chu.md
