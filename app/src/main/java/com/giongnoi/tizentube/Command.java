@@ -34,9 +34,14 @@ public final class Command {
      * @return null nếu để mặc định; "" nếu chỉ mở TizenTube; còn lại là từ cần tìm.
      */
     public static String youtubeQuery(String heard) {
+        return youtubeQuery(heard, true);
+    }
+
+    /** expanded = false: chỉ chuyển khi câu nói có nhắc đến YouTube. */
+    public static String youtubeQuery(String heard, boolean expanded) {
         String s = clean(heard);
         boolean named = word(YOUTUBE).matcher(s).find();
-        if (!named && (word(SYSTEM).matcher(s).find() || !word(MEDIA).matcher(s).find())) {
+        if (!named && (!expanded || word(SYSTEM).matcher(s).find() || !word(MEDIA).matcher(s).find())) {
             return null;
         }
         s = word("(?:(?:ở |trên |trong |bằng |on )?(?:" + YOUTUBE + "))").matcher(s).replaceAll(" ");

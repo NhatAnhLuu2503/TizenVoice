@@ -6,9 +6,10 @@
         <package android:name="io.gh.reisxd.tizentube.cobalt" />
     </queries>
     <application
-        android:label="Giọng nói TizenTube"
-        android:icon="@drawable/banner"
-        android:banner="@drawable/banner"
+        android:label="Tizen Voice"
+        android:icon="@drawable/ic_launcher"
+        android:roundIcon="@drawable/ic_launcher"
+        android:banner="@drawable/tv_banner"
         android:theme="@android:style/Theme.DeviceDefault">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
@@ -20,7 +21,7 @@
         <service
             android:name=".VoiceService"
             android:exported="true"
-            android:label="Giọng nói TizenTube"
+            android:label="Tizen Voice"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />

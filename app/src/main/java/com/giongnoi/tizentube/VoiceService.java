@@ -16,8 +16,9 @@ import java.util.List;
 public class VoiceService extends AccessibilityService {
     private static final String ASSISTANT = "com.google.android.katniss";
     private static final String OFFICIAL_YOUTUBE = "com.google.android.youtube.tv";
-    /** Chờ chữ ngừng thay đổi (người dùng nói xong) rồi mới xử lý. */
-    private static final long SETTLE_MS = 1500;
+    /** Sau khoảng này không dùng TizenTube thì coi như nó phải khởi động lại. */
+    private static final long COLD_AFTER_MS = 10 * 60 * 1000;
+    private long tubeSeenAt;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private String pending;       // câu đang chờ xử lý
@@ -25,6 +26,7 @@ public class VoiceService extends AccessibilityService {
     private String lastDone = "";
     private long lastDoneAt;
     private String lastSeen = "";
+    private String lastKept = "";
 
     private final Runnable act = () -> {
         if (pendingQuery == null) return;
@@ -32,18 +34,36 @@ public class VoiceService extends AccessibilityService {
         lastDone = pending;
         lastDoneAt = System.currentTimeMillis();
         pendingQuery = null;
-        Toast.makeText(this, "Bạn nói: " + lastDone, Toast.LENGTH_LONG).show();
+        if (Store.paused(this)) return;
+        if (Store.toast(this)) {
+            Toast.makeText(this, "Bạn nói: " + lastDone, Toast.LENGTH_LONG).show();
+        }
+        Store.addHistory(this, lastDone, query.isEmpty() ? "Mở TizenTube" : "Tìm: " + query);
         performGlobalAction(GLOBAL_ACTION_BACK); // đóng bảng Assistant
-        handler.postDelayed(() -> TizenTube.open(this, query), 500);
+        boolean cold = System.currentTimeMillis() - tubeSeenAt > COLD_AFTER_MS;
+        handler.postDelayed(() -> {
+            TizenTube.open(this, query);
+            tubeSeenAt = System.currentTimeMillis();
+        }, 500);
+        if (cold && !query.isEmpty() && Store.resend(this)) {
+            handler.postDelayed(() -> TizenTube.open(this, query), 500 + Store.resendDelay(this));
+        }
     };
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         String source = String.valueOf(event.getPackageName());
 
+        if (TizenTube.PACKAGE.equals(source)) tubeSeenAt = System.currentTimeMillis();
+        if (Store.paused(this)) {
+            handler.removeCallbacks(act);
+            pendingQuery = null;
+            return;
+        }
+
         // Assistant tự mở YouTube chính thức ngay sau lệnh: đưa TizenTube lên lại.
         if (OFFICIAL_YOUTUBE.equals(source)) {
-            if (pendingQuery != null) {
+            if (pendingQuery != null && Store.intercept(this)) {
                 handler.removeCallbacks(act);
                 act.run();
             }
@@ -70,12 +90,16 @@ public class VoiceService extends AccessibilityService {
             // Bỏ câu gợi ý của Assistant.
             if (lower.startsWith("thử ") || lower.startsWith("try ") || lower.startsWith("nói ")
                     || text.startsWith("\"") || text.startsWith("“") || text.length() > 100) continue;
-            String query = Command.youtubeQuery(text);
+            String query = Command.youtubeQuery(text, Store.expanded(this));
             if (query == null) {
                 // Ô câu nói đổi thành lệnh khác (giờ, thời tiết...): huỷ, để mặc định.
                 if (onlyQueryViews) {
                     handler.removeCallbacks(act);
                     pendingQuery = null;
+                    if (!text.equals(lastKept)) {
+                        lastKept = text;
+                        Store.addHistory(this, text, "Giữ mặc định");
+                    }
                     return true;
                 }
                 continue;
@@ -85,7 +109,7 @@ public class VoiceService extends AccessibilityService {
                 pending = text;
                 pendingQuery = query;
                 handler.removeCallbacks(act);
-                handler.postDelayed(act, SETTLE_MS);
+                handler.postDelayed(act, Store.debounce(this));
             }
             return true;
         }
@@ -108,7 +132,7 @@ public class VoiceService extends AccessibilityService {
         String seen = b.toString();
         if (seen.isEmpty() || seen.equals(lastSeen)) return;
         lastSeen = seen;
-        SharedPreferences prefs = getSharedPreferences("log", MODE_PRIVATE);
+        SharedPreferences prefs = Store.get(this);
         String all = seen + "---\n" + prefs.getString("seen", "");
         prefs.edit().putString("seen", all.substring(0, Math.min(all.length(), 4000))).apply();
     }
