@@ -38,7 +38,7 @@ public class VoiceService extends AccessibilityService {
         if (Store.toast(this)) {
             Toast.makeText(this, "Bạn nói: " + lastDone, Toast.LENGTH_LONG).show();
         }
-        Store.addHistory(this, lastDone, query.isEmpty() ? "Mở TizenTube" : "Tìm: " + query);
+        Store.addHistory(this, lastDone, query);
         performGlobalAction(GLOBAL_ACTION_BACK); // đóng bảng Assistant
         boolean cold = System.currentTimeMillis() - tubeSeenAt > COLD_AFTER_MS;
         handler.postDelayed(() -> {
@@ -90,7 +90,7 @@ public class VoiceService extends AccessibilityService {
             // Bỏ câu gợi ý của Assistant.
             if (lower.startsWith("thử ") || lower.startsWith("try ") || lower.startsWith("nói ")
                     || text.startsWith("\"") || text.startsWith("“") || text.length() > 100) continue;
-            String query = Command.youtubeQuery(text, Store.expanded(this));
+            String query = Store.route(this, text);
             if (query == null) {
                 // Ô câu nói đổi thành lệnh khác (giờ, thời tiết...): huỷ, để mặc định.
                 if (onlyQueryViews) {
@@ -98,7 +98,7 @@ public class VoiceService extends AccessibilityService {
                     pendingQuery = null;
                     if (!text.equals(lastKept)) {
                         lastKept = text;
-                        Store.addHistory(this, text, "Giữ mặc định");
+                        Store.addHistory(this, text, null);
                     }
                     return true;
                 }

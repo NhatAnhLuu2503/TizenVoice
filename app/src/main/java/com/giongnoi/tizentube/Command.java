@@ -25,6 +25,34 @@ public final class Command {
         return Pattern.compile("(?<![\\p{L}\\p{N}])(?:" + alternatives + ")(?![\\p{L}\\p{N}])");
     }
 
+    /**
+     * Áp dụng tuỳ chỉnh của người dùng trước quy tắc chung.
+     * extra, keep: các từ cách nhau bằng dấu phẩy. shortcuts: "câu nói = từ tìm; ...".
+     */
+    public static String route(String heard, boolean expanded, String extra, String keep,
+            String shortcuts) {
+        String s = clean(heard);
+        for (String item : shortcuts.split(";")) {
+            String[] pair = item.split("=", 2);
+            if (pair.length == 2 && !clean(pair[0]).isEmpty() && clean(pair[0]).equals(s)) {
+                return clean(pair[1]);
+            }
+        }
+        boolean named = word(YOUTUBE).matcher(s).find();
+        if (!named && containsAny(s, keep)) return null;
+        String query = youtubeQuery(heard, expanded);
+        if (query == null && containsAny(s, extra)) query = youtubeQuery(heard + " youtube", expanded);
+        return query;
+    }
+
+    private static boolean containsAny(String text, String list) {
+        for (String item : list.split(",")) {
+            String w = clean(item);
+            if (!w.isEmpty() && word(Pattern.quote(w)).matcher(text).find()) return true;
+        }
+        return false;
+    }
+
     static String clean(String text) {
         return Normalizer.normalize(text, Normalizer.Form.NFC).toLowerCase(Locale.ROOT)
                 .replaceAll("[\"“”.?!,]", " ").replaceAll("\\s+", " ").trim();

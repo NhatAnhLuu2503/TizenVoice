@@ -10,229 +10,333 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.InputType;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-public class MainActivity extends Activity {
-    private static final int BG = 0xFF343E4D;
-    private static final int CARD = 0xFF465264;
-    private static final int LINE = 0xFF627086;
-    private static final int CORAL = 0xFFE07466;
-    private static final int MUTED = 0xFFC3CCDA;
-    private static final int GREEN = 0xFF6EE7A8;
-    private static final int BLUE = 0xFF8CC8FF;
-    private static final int RED = 0xFFFFB0A8;
+import java.util.function.Consumer;
 
+public class MainActivity extends Activity {
+    private static final int BG = 0xFF151A24;
+    private static final int SIDE = 0xFF1D2331;
+    private static final int CARD = 0xFF262E3F;
+    private static final int LINE = 0xFF38435A;
+    private static final int MUTED = 0xFFA9B4C8;
+    private static final int GREEN = 0xFF6EE7A8;
+    private static final int RED = 0xFFFF9E96;
+    private static final int[] ACCENTS = {0xFFE86A60, 0xFF4C8DF6, 0xFF9B6CF0, 0xFF1FA971};
+    private static final String[] ACCENT_NAMES = {"San hô", "Xanh dương", "Tím", "Xanh lá"};
+    private static final String[] TABS = {"Trang chủ", "Lịch sử", "Từ khoá", "Cài đặt", "Trợ giúp"};
+    private static final String[] ICONS = {"⌂", "↺", "✎", "⚙", "?"};
+
+    private int tab;
+    private int accent;
     private ScrollView scroll;
-    private boolean showRaw;
+    private String testResult = "";
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
-        scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
-        setContentView(scroll);
+        if (state != null) tab = state.getInt("tab");
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putInt("tab", tab);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        render(null);
+        render("tab" + tab);
     }
 
-    /** Vẽ lại toàn bộ màn hình; focusTag giữ con trỏ remote ở nút vừa bấm. */
+    /** Nút Back: về Trang chủ trước khi thoát. */
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && tab != 0) {
+            tab = 0;
+            render("tab0");
+            return true;
+        }
+        return super.onKeyUp(keyCode, event);
+    }
+
+    /** Vẽ lại màn hình; focusTag giữ con trỏ remote ở đúng nút vừa bấm. */
     private void render(String focusTag) {
-        int y = scroll.getScrollY();
-        scroll.removeAllViews();
+        int y = scroll == null || focusTag.startsWith("tab") ? 0 : scroll.getScrollY();
+        accent = ACCENTS[Store.get(this).getInt("accent", 0)];
+
+        LinearLayout root = row();
+        root.setBackgroundColor(BG);
+        root.addView(sidebar(), new LinearLayout.LayoutParams(dp(208), -1));
+
+        scroll = new ScrollView(this);
         LinearLayout page = column();
-        page.setPadding(dp(32), dp(24), dp(32), dp(24));
-        page.addView(header());
-
-        LinearLayout actions = row();
-        actions.addView(action("a11y", "Mở cài đặt trợ năng",
-                "Bật quyền để đọc màn hình Google Assistant", CORAL, this::openAccessibility), weight(1, 0));
-        boolean paused = Store.paused(this);
-        actions.addView(action("pause", paused ? "Tiếp tục điều hướng" : "Tạm dừng điều hướng",
-                paused ? "Đang tạm dừng" : "Đang chuyển lệnh YouTube sang TizenTube", CARD,
-                () -> flip("paused", paused, "pause")), weight(1, 12));
-        actions.addView(action("test", "Thử tìm trên TizenTube",
-                "Tìm \"nhạc trẻ\" để kiểm tra", CARD, () -> TizenTube.open(this, "nhạc trẻ")), weight(1, 12));
-        page.addView(actions, top(20));
-
-        LinearLayout body = row();
-        body.setBaselineAligned(false);
-        body.addView(leftColumn(), weight(1, 0));
-        body.addView(rightColumn(), weight(1, 14));
-        page.addView(body, top(16));
+        page.setPadding(dp(28), dp(24), dp(36), dp(36));
+        page.setClipChildren(false);
+        page.setClipToPadding(false);
+        page.addView(text(TABS[tab], 26, Color.WHITE, true));
+        if (tab == 0) home(page);
+        else if (tab == 1) history(page);
+        else if (tab == 2) words(page);
+        else if (tab == 3) settings(page);
+        else help(page);
         scroll.addView(page);
+        root.addView(scroll, new LinearLayout.LayoutParams(0, -1, 1));
+        setContentView(root);
 
-        View target = page.findViewWithTag(focusTag == null ? "a11y" : focusTag);
+        View target = root.findViewWithTag(focusTag);
+        if (target == null) target = root.findViewWithTag("tab" + tab);
         if (target != null) target.requestFocus();
-        scroll.post(() -> scroll.scrollTo(0, y));
+        ScrollView current = scroll;
+        current.post(() -> current.scrollTo(0, y));
     }
 
-    private View header() {
-        LinearLayout bar = row();
-        bar.setGravity(Gravity.CENTER_VERTICAL);
+    private View sidebar() {
+        LinearLayout side = column();
+        side.setBackgroundColor(SIDE);
+        side.setPadding(dp(16), dp(22), dp(16), dp(16));
+        side.setClipChildren(false);
+
+        LinearLayout brand = row();
+        brand.setGravity(Gravity.CENTER_VERTICAL);
         ImageView icon = new ImageView(this);
         icon.setImageResource(R.drawable.ic_launcher);
-        bar.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        brand.addView(icon, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        TextView name = text("Tizen Voice", 18, Color.WHITE, true);
+        name.setPadding(dp(10), 0, 0, 0);
+        brand.addView(name);
+        side.addView(brand);
 
-        LinearLayout titles = column();
-        titles.addView(text("Tizen Voice", 24, Color.WHITE, true));
-        titles.addView(text("Điều hướng giọng nói Google Assistant → TizenTube", 13, MUTED, false));
-        bar.addView(titles, weight(1, 14));
+        for (int i = 0; i < TABS.length; i++) {
+            int index = i;
+            TextView item = text(ICONS[i] + "   " + TABS[i], 15, Color.WHITE, i == tab);
+            item.setPadding(dp(14), dp(11), dp(14), dp(11));
+            button(item, "tab" + i, i == tab ? accent : SIDE, () -> {
+                tab = index;
+                render("tab" + index);
+            });
+            side.addView(item, top(i == 0 ? 22 : 6));
+        }
+        return side;
+    }
 
+    private void home(LinearLayout page) {
         boolean on = serviceEnabled();
-        bar.addView(pill(on ? "Trợ năng: Đang bật" : "Trợ năng: Đang tắt", on ? GREEN : RED));
         boolean installed = tubeInstalled();
-        bar.addView(pill(installed ? "TizenTube: Đã cài" : "TizenTube: Chưa cài",
-                installed ? GREEN : RED), left(8));
-        return bar;
-    }
+        boolean paused = Store.paused(this);
+        String state = !on ? "Cần bật trợ năng" : !installed ? "Chưa cài TizenTube"
+                : paused ? "Đang tạm dừng" : "Sẵn sàng. Nhấn nút mic và nói.";
 
-    private View leftColumn() {
-        LinearLayout col = column();
-        String raw = Store.get(this).getString("history", "");
-        String[] items = raw.isEmpty() ? new String[0] : raw.split("\n");
+        LinearLayout hero = column();
+        hero.setPadding(dp(20), dp(18), dp(20), dp(18));
+        hero.setBackground(shape(CARD, on && installed && !paused ? GREEN : RED, 2));
+        hero.addView(text(state, 20, Color.WHITE, true));
+        hero.addView(text("Trợ năng: " + (on ? "Đang bật" : "Đang tắt") + "   •   TizenTube: "
+                + (installed ? "Đã cài" : "Chưa cài"), 13, MUTED, false), top(6));
+        page.addView(hero, top(14));
 
-        LinearLayout latest = card();
-        latest.addView(text("Nhận diện gần nhất", 13, MUTED, true));
-        if (items.length == 0) {
-            latest.addView(text("Chưa có dữ liệu từ Google Assistant", 18, Color.WHITE, true), top(8));
-            latest.addView(text("\"bây giờ là mấy giờ\" giữ mặc định • \"tìm nhạc lofi trên youtube\" → TizenTube",
-                    12, MUTED, false), top(6));
-        } else {
-            String[] p = items[0].split("\t");
-            latest.addView(text(p[1], 18, Color.WHITE, true), top(8));
-            latest.addView(text(p.length > 2 ? p[2] : "", 13, GREEN, false), top(6));
+        if (!on) {
+            page.addView(nav("a11y", "Bật trợ năng cho Tizen Voice",
+                    "Cần làm một lần để đọc được câu bạn nói", "Mở", this::openAccessibility), top(12));
         }
-        col.addView(latest);
+        page.addView(nav("pause", paused ? "Tiếp tục điều hướng" : "Tạm dừng điều hướng",
+                "Khi tạm dừng, mọi lệnh do Assistant xử lý", paused ? "Tiếp tục" : "Tạm dừng",
+                () -> flip("paused", paused, "pause")), top(12));
+        page.addView(nav("open", "Mở TizenTube", "Vào trang chính", "Mở",
+                () -> TizenTube.open(this, "")), top(10));
 
-        LinearLayout history = card();
-        history.addView(text("Lịch sử giọng nói", 13, MUTED, true));
-        if (items.length == 0) {
-            history.addView(text("Chưa có lệnh nào. Bật trợ năng rồi nhấn nút micro trên remote.",
-                    13, MUTED, false), top(10));
-        }
-        for (String item : items) {
-            String[] p = item.split("\t");
-            history.addView(text(p[0] + "  " + p[1] + (p.length > 2 ? "  →  " + p[2] : ""),
-                    13, Color.WHITE, false), top(6));
-        }
-        TextView clear = pill("Xóa lịch sử", Color.WHITE);
-        button(clear, "clear", CARD, () -> {
-            Store.get(this).edit().remove("history").remove("seen").apply();
-            render("clear");
+        page.addView(section("Tìm nhanh"), top(18));
+        input(page, "search", "Nhập từ cần tìm trên TizenTube", "", "Tìm", value -> {
+            if (!value.isEmpty()) TizenTube.open(this, value);
         });
-        history.addView(clear, wrapTop(10));
-        col.addView(history, top(12));
-
-        LinearLayout adb = card();
-        adb.addView(text("Bật qua ADB (nếu TV ẩn menu trợ năng)", 12, Color.WHITE, true));
-        TextView cmd = text("adb shell settings put secure enabled_accessibility_services "
-                + getPackageName() + "/" + getPackageName() + ".VoiceService\n"
-                + "adb shell settings put secure accessibility_enabled 1", 11, BLUE, false);
-        cmd.setTypeface(Typeface.MONOSPACE);
-        adb.addView(cmd, top(6));
-        col.addView(adb, top(12));
-        return col;
     }
 
-    private View rightColumn() {
-        LinearLayout col = column();
-        col.addView(text("Cài đặt nhận diện", 13, MUTED, true));
-
-        boolean expanded = Store.expanded(this);
-        col.addView(setting("mode", "Chế độ nhận diện",
-                expanded ? "Cả câu có \"video\", \"nhạc\", \"xem\", \"nghe\"" : "Chỉ khi nói \"YouTube\"",
-                expanded ? "Mở rộng" : "Chính xác", GREEN, () -> flip("expanded", expanded, "mode")), top(8));
-
-        int wait = Store.debounce(this);
-        col.addView(setting("debounce", "Chờ chữ ổn định", "Đợi Assistant hiện xong câu nói",
-                wait + " ms", BLUE, () -> cycle("debounce", wait, "debounce", 950, 1500, 2000, 2500)), top(10));
-
-        boolean intercept = Store.intercept(this);
-        col.addView(toggle("intercept", "Chặn khi mở YouTube gốc",
-                "Assistant tự mở YouTube thì chuyển sang TizenTube", intercept), top(10));
-        boolean resend = Store.resend(this);
-        col.addView(toggle("resend", "Gửi lại khi mở nguội",
-                "Gửi lại lệnh tìm nếu TizenTube vừa khởi động", resend), top(10));
-
-        int delay = Store.resendDelay(this);
-        col.addView(setting("resendDelay", "Độ trễ gửi lại", "Thời gian chờ TizenTube nạp trang",
-                (delay / 1000.0) + "s", BLUE,
-                () -> cycle("resendDelay", delay, "resendDelay", 2500, 4000, 6000)), top(10));
-
-        col.addView(toggle("toast", "Hiện chữ đã nghe", "Hiện \"Bạn nói: …\" trên màn hình",
-                Store.toast(this)), top(10));
-
-        col.addView(setting("raw", "Chữ đọc được (sửa lỗi)", "Nội dung Tizen Voice thấy trên Assistant",
-                showRaw ? "Ẩn" : "Xem", BLUE, () -> {
-                    showRaw = !showRaw;
-                    render("raw");
-                }), top(10));
-        if (showRaw) {
-            col.addView(text(Store.get(this).getString("seen", "Chưa đọc được chữ nào."),
-                    12, MUTED, false), top(8));
+    private void history(LinearLayout page) {
+        String raw = Store.get(this).getString("history", "");
+        if (raw.isEmpty()) {
+            page.addView(text("Chưa có lệnh nào.", 15, MUTED, false), top(14));
+            return;
         }
-        return col;
+        page.addView(text("Chọn một dòng để mở lại trên TizenTube.", 13, MUTED, false), top(6));
+        String[] items = raw.split("\n");
+        for (int i = 0; i < items.length; i++) {
+            String[] p = items[i].split("\t");
+            if (p.length < 3) continue;
+            boolean canReplay = p.length > 3;
+            String tag = "h" + i;
+            page.addView(nav(tag, p[1], p[0] + "  •  " + p[2], canReplay ? "Mở lại" : "—", () -> {
+                if (canReplay) TizenTube.open(this, p[3].trim());
+            }), top(8));
+        }
+        page.addView(nav("clear", "Xóa toàn bộ lịch sử", "Không thể hoàn tác", "Xóa", () -> {
+            Store.get(this).edit().remove("history").remove("seen").apply();
+            render("tab1");
+        }), top(16));
     }
 
-    private View action(String tag, String title, String sub, int color, Runnable run) {
-        LinearLayout box = column();
-        box.setPadding(dp(16), dp(14), dp(16), dp(14));
-        box.setMinimumHeight(dp(84));
-        box.addView(text(title, 15, Color.WHITE, true));
-        box.addView(text(sub, 12, color == CORAL ? Color.WHITE : MUTED, false), top(4));
-        button(box, tag, color, run);
-        return box;
+    private void words(LinearLayout page) {
+        page.addView(section("Luôn chuyển sang TizenTube (cách nhau bằng dấu phẩy)"), top(14));
+        input(page, "extra", "ví dụ: thiếu nhi, bóng đá", Store.extra(this), "Lưu",
+                value -> save("extra", value));
+        page.addView(section("Luôn để Assistant xử lý (cách nhau bằng dấu phẩy)"), top(16));
+        input(page, "keep", "ví dụ: đèn, spotify", Store.keep(this), "Lưu",
+                value -> save("keep", value));
+        page.addView(section("Lệnh tắt: câu nói = từ tìm (cách nhau bằng dấu ;)"), top(16));
+        input(page, "shortcuts", "ví dụ: giờ ngủ = nhạc ru ngủ", Store.shortcuts(this), "Lưu",
+                value -> save("shortcuts", value));
+        page.addView(section("Thử một câu (không mở TizenTube)"), top(16));
+        input(page, "try", "ví dụ: mở nhạc trẻ trên youtube", "", "Thử", value -> {
+            String q = Store.route(this, value);
+            testResult = value.isEmpty() ? "" : "\"" + value + "\" → " + (q == null
+                    ? "Assistant xử lý" : q.isEmpty() ? "Mở TizenTube" : "Tìm: " + q);
+            render("try");
+        });
+        if (!testResult.isEmpty()) page.addView(text(testResult, 15, GREEN, true), top(8));
+    }
+
+    private void settings(LinearLayout page) {
+        boolean expanded = Store.expanded(this);
+        page.addView(nav("mode", "Chế độ nhận diện",
+                expanded ? "Câu có \"video\", \"nhạc\", \"xem\", \"nghe\"" : "Chỉ khi nói \"YouTube\"",
+                expanded ? "Mở rộng" : "Chính xác", () -> flip("expanded", expanded, "mode")), top(14));
+        int wait = Store.debounce(this);
+        page.addView(nav("debounce", "Chờ nói xong", "Tăng nếu app mở khi bạn chưa nói hết",
+                wait + " ms", () -> cycle("debounce", wait, "debounce", 950, 1500, 2000, 2500)), top(10));
+        page.addView(toggle("intercept", "Chặn YouTube gốc",
+                "Assistant tự mở YouTube thì chuyển sang TizenTube", Store.intercept(this)), top(10));
+        boolean resend = Store.resend(this);
+        page.addView(toggle("resend", "Gửi lại khi mở nguội",
+                "Gửi lại lệnh tìm khi TizenTube vừa khởi động", resend), top(10));
+        if (resend) {
+            int delay = Store.resendDelay(this);
+            page.addView(nav("resendDelay", "Độ trễ gửi lại", "Thời gian chờ TizenTube nạp trang",
+                    (delay / 1000.0) + " giây",
+                    () -> cycle("resendDelay", delay, "resendDelay", 2500, 4000, 6000)), top(10));
+        }
+        page.addView(toggle("toast", "Hiện chữ đã nghe", "Hiện \"Bạn nói: …\" trên màn hình",
+                Store.toast(this)), top(10));
+        int color = Store.get(this).getInt("accent", 0);
+        page.addView(nav("accent", "Màu giao diện", "Bấm để đổi", ACCENT_NAMES[color],
+                () -> cycle("accent", color, "accent", 0, 1, 2, 3)), top(10));
+    }
+
+    private void help(LinearLayout page) {
+        page.addView(info("Cách dùng", "Nhấn nút mic trên remote và nói, ví dụ \"mở nhạc Sơn Tùng "
+                + "trên YouTube\". Hỏi giờ hoặc thời tiết thì Assistant trả lời như thường."), top(14));
+        page.addView(info("Bật qua ADB nếu TV ẩn menu trợ năng",
+                "adb shell settings put secure enabled_accessibility_services "
+                + getPackageName() + "/" + getPackageName() + ".VoiceService\n"
+                + "adb shell settings put secure accessibility_enabled 1\n\n"
+                + "Lệnh đầu thay thế danh sách dịch vụ trợ năng đang bật."), top(10));
+        page.addView(nav("a11y", "Cài đặt trợ năng", "Mở menu của TV", "Mở",
+                this::openAccessibility), top(10));
+        page.addView(info("Chữ đọc được từ Assistant (dùng để sửa lỗi)",
+                Store.get(this).getString("seen", "Chưa đọc được chữ nào.")), top(10));
+    }
+
+    // ----- Thành phần giao diện -----
+
+    private void input(LinearLayout page, String tag, String hint, String value, String action,
+            Consumer<String> done) {
+        LinearLayout line = row();
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setClipChildren(false);
+        EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setInputType(InputType.TYPE_CLASS_TEXT);
+        field.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        field.setHint(hint);
+        field.setText(value);
+        field.setTextSize(15);
+        field.setTextColor(Color.WHITE);
+        field.setHintTextColor(MUTED);
+        field.setPadding(dp(16), dp(12), dp(16), dp(12));
+        field.setBackground(states(CARD));
+        field.setOnEditorActionListener((v, id, event) -> {
+            if (id != EditorInfo.IME_ACTION_DONE) return false;
+            done.accept(field.getText().toString().trim());
+            return true;
+        });
+        line.addView(field, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView ok = text(action, 15, Color.WHITE, true);
+        ok.setPadding(dp(22), dp(12), dp(22), dp(12));
+        button(ok, tag, accent, () -> done.accept(field.getText().toString().trim()));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+        p.leftMargin = dp(12);
+        line.addView(ok, p);
+        page.addView(line, top(8));
     }
 
     private View toggle(String key, String title, String sub, boolean on) {
-        return setting(key, title, sub, on ? "BẬT" : "TẮT", on ? GREEN : RED, () -> flip(key, on, key));
+        return nav(key, title, sub, on ? "BẬT" : "TẮT", () -> flip(key, on, key));
     }
 
-    private View setting(String tag, String title, String sub, String value, int color, Runnable run) {
+    private View nav(String tag, String title, String sub, String value, Runnable run) {
         LinearLayout box = row();
         box.setGravity(Gravity.CENTER_VERTICAL);
-        box.setPadding(dp(14), dp(10), dp(14), dp(10));
+        box.setPadding(dp(18), dp(13), dp(18), dp(13));
         LinearLayout titles = column();
-        titles.addView(text(title, 14, Color.WHITE, true));
-        titles.addView(text(sub, 12, MUTED, false), top(2));
-        box.addView(titles, weight(1, 0));
-        box.addView(pill(value, color), left(10));
+        titles.addView(text(title, 16, Color.WHITE, true));
+        titles.addView(text(sub, 12, MUTED, false), top(3));
+        box.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView pill = text(value, 13, Color.WHITE, true);
+        pill.setPadding(dp(14), dp(6), dp(14), dp(6));
+        pill.setBackground(shape(value.equals("TẮT") ? LINE : accent, 0, 0));
+        box.addView(pill);
         button(box, tag, CARD, run);
         return box;
     }
 
+    private View info(String title, String body) {
+        LinearLayout box = column();
+        box.setPadding(dp(18), dp(14), dp(18), dp(14));
+        box.addView(text(title, 15, Color.WHITE, true));
+        box.addView(text(body, 13, MUTED, false), top(6));
+        // Cho phép remote dừng ở đây để cuộn được đoạn chữ dài.
+        box.setFocusable(true);
+        box.setBackground(states(CARD));
+        return box;
+    }
+
+    private TextView section(String title) {
+        return text(title, 13, MUTED, true);
+    }
+
     private void button(View v, String tag, int color, Runnable run) {
-        StateListDrawable states = new StateListDrawable();
-        states.addState(new int[] {android.R.attr.state_focused}, shape(color, Color.WHITE, 3));
-        states.addState(new int[] {android.R.attr.state_pressed}, shape(color, Color.WHITE, 3));
-        states.addState(new int[0], shape(color, LINE, 1));
         // setBackground xoá padding của view nên phải đặt lại.
         int l = v.getPaddingLeft(), t = v.getPaddingTop(), r = v.getPaddingRight(), b = v.getPaddingBottom();
-        v.setBackground(states);
+        v.setBackground(states(color));
         v.setPadding(l, t, r, b);
         v.setTag(tag);
         v.setFocusable(true);
         v.setClickable(true);
         v.setOnClickListener(x -> run.run());
+        v.setOnFocusChangeListener((x, focused) -> {
+            float scale = focused ? 1.03f : 1f;
+            x.animate().scaleX(scale).scaleY(scale).setDuration(120).start();
+        });
     }
 
-    private LinearLayout card() {
-        LinearLayout box = column();
-        box.setBackground(shape(CARD, LINE, 1));
-        box.setPadding(dp(16), dp(14), dp(16), dp(14));
-        return box;
+    private StateListDrawable states(int color) {
+        StateListDrawable s = new StateListDrawable();
+        s.addState(new int[] {android.R.attr.state_focused}, shape(color, Color.WHITE, 3));
+        s.addState(new int[] {android.R.attr.state_pressed}, shape(color, Color.WHITE, 3));
+        s.addState(new int[0], shape(color, color == SIDE ? SIDE : LINE, 1));
+        return s;
     }
 
     private GradientDrawable shape(int fill, int stroke, int width) {
@@ -252,13 +356,6 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    private TextView pill(String value, int color) {
-        TextView t = text(value, 12, color, true);
-        t.setPadding(dp(12), dp(6), dp(12), dp(6));
-        t.setBackground(shape(0x33000000 | (color & 0x00FFFFFF), 0, 0));
-        return t;
-    }
-
     private LinearLayout column() {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
@@ -269,32 +366,22 @@ public class MainActivity extends Activity {
         return new LinearLayout(this);
     }
 
-    private LinearLayout.LayoutParams weight(float w, int marginLeft) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, w);
-        p.leftMargin = dp(marginLeft);
-        return p;
-    }
-
     private LinearLayout.LayoutParams top(int margin) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, -2);
         p.topMargin = dp(margin);
-        return p;
-    }
-
-    private LinearLayout.LayoutParams wrapTop(int margin) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
-        p.topMargin = dp(margin);
-        return p;
-    }
-
-    private LinearLayout.LayoutParams left(int margin) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
-        p.leftMargin = dp(margin);
         return p;
     }
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    // ----- Hành động -----
+
+    private void save(String key, String value) {
+        Store.get(this).edit().putString(key, value).apply();
+        Toast.makeText(this, "Đã lưu", Toast.LENGTH_SHORT).show();
+        render(key);
     }
 
     private void flip(String key, boolean current, String focus) {
