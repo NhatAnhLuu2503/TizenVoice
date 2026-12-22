@@ -13,7 +13,15 @@ final class Store {
         return c.getSharedPreferences("tizenvoice", Context.MODE_PRIVATE);
     }
 
-    static boolean paused(Context c) { return get(c).getBoolean("paused", false); }
+    static boolean paused(Context c) {
+        return get(c).getBoolean("paused", false)
+                || System.currentTimeMillis() < get(c).getLong("pauseUntil", 0);
+    }
+    static String blocked(Context c) { return get(c).getString("blocked", ""); }
+    static String quick(Context c) {
+        return get(c).getString("quick", "Nhạc trẻ, Hoạt hình, Tin tức, Bóng đá, Karaoke");
+    }
+    static int number(Context c, String key) { return get(c).getInt(key, 0); }
     static boolean expanded(Context c) { return get(c).getBoolean("expanded", true); }
     static boolean intercept(Context c) { return get(c).getBoolean("intercept", true); }
     static boolean resend(Context c) { return get(c).getBoolean("resend", true); }

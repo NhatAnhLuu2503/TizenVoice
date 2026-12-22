@@ -1,12 +1,9 @@
 ## Phần mới
-- Giao diện kính mờ (liquid glass) với thanh tab nổi ở cuối màn hình.
-- Thẻ trạng thái, nút lớn, biểu tượng riêng cho từng mục, hiện số phiên bản.
-- Gửi lệnh nhanh hơn, chỉnh được tốc độ.
-- Yêu thích, Nói để tìm, âm báo, đếm số lệnh.
-- Tên file APK có số phiên bản.
+- Thanh tab chuyển sang bên trái (vẫn chọn được bên dưới).
+- Mục Giao diện: 3 kiểu, 7 màu, 4 hình nền, độ bo góc, cỡ chữ, thanh tab gọn, đồng hồ.
+- Hẹn giờ tạm dừng 30 phút hoặc 1 giờ.
+- Gợi ý nhanh, chặn từ, thống kê từ tìm nhiều nhất, khôi phục cài đặt gốc.
 
 ## Đã sửa
-- Bảng Assistant tắt hẳn sau khi nhận lệnh (kiểm tra lại, bấm Back thêm nếu còn).
-- Bản mới cài đè được lên bản cũ (dùng chữ ký cố định).
-
-**Lưu ý:** nếu đang cài bản cũ hơn 3.0, hãy gỡ một lần trước khi cài bản này.
+- Không còn tìm nhầm theo kết quả liên quan bên dưới: app chỉ đọc dòng câu nói ở trên cùng của Assistant.
+- Bỏ qua bảng Assistant vài giây sau khi đã nhận lệnh.

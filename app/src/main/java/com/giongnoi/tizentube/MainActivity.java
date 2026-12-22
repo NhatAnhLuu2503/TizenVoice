@@ -3,9 +3,11 @@ package com.giongnoi.tizentube;
 import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
@@ -24,10 +26,14 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.TextClock;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 public class MainActivity extends Activity {
@@ -36,11 +42,20 @@ public class MainActivity extends Activity {
     private static final int MUTED = 0xFFD0D6E6;
     private static final int GREEN = 0xFF6EE7A8;
     private static final int RED = 0xFFFF9E96;
-    private static final int[] ACCENTS = {0xFFE86A60, 0xFF4C8DF6, 0xFF9B6CF0, 0xFF1FA971};
-    private static final String[] ACCENT_NAMES = {"San hô", "Xanh dương", "Tím", "Xanh lá"};
-    private static final String[] TABS = {"Trang chủ", "Yêu thích", "Lịch sử", "Từ khoá", "Cài đặt", "Trợ giúp"};
+    private static final int[] ACCENTS = {0xFFE86A60, 0xFF4C8DF6, 0xFF9B6CF0, 0xFF1FA971,
+            0xFFE5539A, 0xFFE89A2C, 0xFF14AFC4};
+    private static final String[] ACCENT_NAMES = {"San hô", "Xanh dương", "Tím", "Xanh lá", "Hồng", "Cam", "Ngọc"};
+    private static final String[] TABS = {"Trang chủ", "Yêu thích", "Lịch sử", "Từ khoá", "Giao diện",
+            "Cài đặt", "Trợ giúp"};
     private static final int[] ICONS = {R.drawable.ic_home, R.drawable.ic_star, R.drawable.ic_history,
-            R.drawable.ic_words, R.drawable.ic_settings, R.drawable.ic_help};
+            R.drawable.ic_words, R.drawable.ic_palette, R.drawable.ic_settings, R.drawable.ic_help};
+    private static final String[] STYLES = {"Liquid glass", "Phẳng", "Viền mảnh"};
+    private static final String[] WALLS = {"Loang màu", "Hoàng hôn", "Đại dương", "Đen OLED"};
+    private static final String[] CORNERS = {"Tròn", "Bo vừa", "Vuông"};
+    private static final float[] CORNER_SCALE = {1f, 0.55f, 0.15f};
+    private static final String[] FONTS = {"Vừa", "Lớn", "Nhỏ"};
+    private static final float[] FONT_SCALE = {1f, 1.15f, 0.9f};
+    private static final String[] NAVS = {"Bên trái", "Bên dưới"};
 
     private int tab;
     private int accent;
@@ -89,14 +104,15 @@ public class MainActivity extends Activity {
         int y = scroll == null || focusTag.startsWith("tab") ? 0 : scroll.getScrollY();
         accent = ACCENTS[Store.get(this).getInt("accent", 0)];
 
-        LinearLayout root = column();
+        boolean below = Store.number(this, "navside") == 1;
+        LinearLayout root = below ? column() : row();
         root.setBackground(wallpaper());
 
         scroll = new ScrollView(this);
         scroll.setVerticalFadingEdgeEnabled(true);
         scroll.setFadingEdgeLength(dp(28));
         LinearLayout page = column();
-        page.setPadding(dp(48), dp(24), dp(48), dp(24));
+        page.setPadding(dp(below ? 48 : 24), dp(24), dp(below ? 48 : 36), dp(24));
         page.setClipChildren(false);
         page.setClipToPadding(false);
         page.addView(header());
@@ -104,16 +120,24 @@ public class MainActivity extends Activity {
         else if (tab == 1) favorites(page);
         else if (tab == 2) history(page);
         else if (tab == 3) words(page);
-        else if (tab == 4) settings(page);
+        else if (tab == 4) look(page);
+        else if (tab == 5) settings(page);
         else help(page);
         scroll.addView(page);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        bar = tabBar();
+        bar = tabBar(below);
         LinearLayout.LayoutParams dock = new LinearLayout.LayoutParams(-2, -2);
-        dock.gravity = Gravity.CENTER_HORIZONTAL;
-        dock.setMargins(0, dp(6), 0, dp(16));
-        root.addView(bar, dock);
+        if (below) {
+            root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+            dock.gravity = Gravity.CENTER_HORIZONTAL;
+            dock.setMargins(0, dp(6), 0, dp(16));
+            root.addView(bar, dock);
+        } else {
+            dock.gravity = Gravity.CENTER_VERTICAL;
+            dock.setMargins(dp(20), dp(12), 0, dp(12));
+            root.addView(bar, dock);
+            root.addView(scroll, new LinearLayout.LayoutParams(0, -1, 1));
+        }
         setContentView(root);
 
         View target = root.findViewWithTag(focusTag);
@@ -132,6 +156,15 @@ public class MainActivity extends Activity {
         TextView title = text(tab == 0 ? "Tizen Voice" : TABS[tab], 24, Color.WHITE, true);
         title.setPadding(dp(12), 0, 0, 0);
         line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        if (!Store.get(this).getBoolean("noclock", false)) {
+            TextClock clock = new TextClock(this);
+            clock.setFormat12Hour("HH:mm");
+            clock.setFormat24Hour("HH:mm");
+            clock.setTextSize(20);
+            clock.setTextColor(Color.WHITE);
+            clock.setPadding(0, 0, dp(14), 0);
+            line.addView(clock);
+        }
         TextView chip = text("v" + version(), 12, Color.WHITE, false);
         chip.setPadding(dp(12), dp(5), dp(12), dp(5));
         chip.setBackground(shape(0x1FFFFFFF, 0x40FFFFFF, 1));
@@ -139,39 +172,56 @@ public class MainActivity extends Activity {
         return line;
     }
 
-    /** Thanh tab kiểu kính nổi ở cuối màn hình. */
-    private LinearLayout tabBar() {
-        LinearLayout glassBar = row();
-        glassBar.setPadding(dp(8), dp(7), dp(8), dp(7));
-        glassBar.setBackground(glass(0x24FFFFFF, 0x59FFFFFF, 1, 40));
-        glassBar.setElevation(dp(8));
-        glassBar.setClipChildren(false);
-        glassBar.setClipToPadding(false);
+    /** Thanh tab nổi: dọc ở bên trái hoặc ngang ở dưới. */
+    private LinearLayout tabBar(boolean below) {
+        boolean labels = !Store.get(this).getBoolean("nolabels", false);
+        LinearLayout nav = below ? row() : column();
+        nav.setPadding(dp(8), dp(8), dp(8), dp(8));
+        nav.setBackground(glass(0x24FFFFFF, 0x59FFFFFF, 1, 32));
+        nav.setElevation(dp(8));
+        nav.setClipChildren(false);
+        nav.setClipToPadding(false);
         for (int i = 0; i < TABS.length; i++) {
             int index = i;
-            TextView item = text(TABS[i], 11, Color.WHITE, i == tab);
-            item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(8), dp(7), dp(8), dp(6));
-            icon(item, ICONS[i], 22, 1);
+            TextView item = text(labels ? TABS[i] : "", below ? 11 : 14, Color.WHITE, i == tab);
+            item.setContentDescription(TABS[i]);
+            if (below) {
+                item.setGravity(Gravity.CENTER);
+                item.setPadding(dp(6), dp(7), dp(6), dp(6));
+                icon(item, ICONS[i], 22, 1);
+            } else {
+                item.setGravity(Gravity.CENTER_VERTICAL);
+                item.setPadding(dp(14), dp(10), dp(14), dp(10));
+                icon(item, ICONS[i], 20, 0);
+                if (!labels) item.setCompoundDrawablePadding(0);
+            }
             button(item, "tab" + i, i == tab ? accent : SIDE, () -> {
                 tab = index;
                 render("tab" + index);
             });
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(92), -2);
-            p.leftMargin = dp(i == 0 ? 0 : 4);
-            glassBar.addView(item, p);
+            int width = below ? dp(labels ? 84 : 60) : dp(labels ? 156 : 48);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(width, -2);
+            if (below) p.leftMargin = dp(i == 0 ? 0 : 3);
+            else p.topMargin = dp(i == 0 ? 0 : 4);
+            nav.addView(item, p);
         }
-        return glassBar;
+        return nav;
     }
 
     /** Nền tối có các mảng màu loang để lớp kính nổi lên. */
     private Drawable wallpaper() {
         int width = getResources().getDisplayMetrics().widthPixels;
+        int wall = Store.number(this, "wall");
+        if (wall == 3) return new ColorDrawable(Color.BLACK);
+        int[] base = wall == 1 ? new int[] {0xFF2B1530, 0xFF3A1C1C}
+                : wall == 2 ? new int[] {0xFF06202E, 0xFF0B1440} : new int[] {0xFF0F1420, 0xFF1A1630};
+        int second = wall == 1 ? 0xFFFF7A3D : wall == 2 ? 0xFF00B8C8 : 0xFF3D7BFF;
+        int third = wall == 1 ? 0xFFE0407A : wall == 2 ? 0xFF2455D6 : 0xFFB04CE0;
         return new LayerDrawable(new Drawable[] {
-                new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {0xFF0F1420, 0xFF1A1630}),
+                new GradientDrawable(GradientDrawable.Orientation.TL_BR, base),
                 blob(accent, 0.12f, 0.05f, width * 0.50f),
-                blob(0xFF3D7BFF, 0.95f, 0.35f, width * 0.45f),
-                blob(0xFFB04CE0, 0.45f, 1.05f, width * 0.45f)});
+                blob(second, 0.95f, 0.35f, width * 0.45f),
+                blob(third, 0.45f, 1.05f, width * 0.45f)});
     }
 
     private GradientDrawable blob(int color, float x, float y, float radius) {
@@ -189,10 +239,20 @@ public class MainActivity extends Activity {
 
     /** Giả hiệu ứng kính: nền trong, sáng ở mép trên, viền mảnh. */
     private GradientDrawable glass(int fill, int stroke, int width, int radius) {
+        int style = Store.number(this, "style");
+        if (style == 1) {
+            // Phẳng: màu đặc, chỉ giữ viền khi đang được chọn.
+            int solid = fill == 0x1CFFFFFF || fill == 0x24FFFFFF ? CARD : fill | 0xFF000000;
+            if (fill == 0x45FFFFFF) solid = 0xFF45506A;
+            return shape(solid, stroke == Color.WHITE ? stroke : 0, stroke == Color.WHITE ? width : 0, radius);
+        }
+        if (style == 2 && (fill == 0x1CFFFFFF || fill == 0x24FFFFFF)) {
+            return shape(0, stroke == Color.WHITE ? stroke : 0x80FFFFFF, width, radius);
+        }
         int a = Color.alpha(fill);
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[] {alpha(fill, Math.min(255, a + 0x1C)), fill, alpha(fill, a * 3 / 4)});
-        d.setCornerRadius(dp(radius));
+        d.setCornerRadius(corner(radius));
         d.setStroke(dp(width), stroke);
         return d;
     }
@@ -210,7 +270,7 @@ public class MainActivity extends Activity {
         hero.setPadding(dp(22), dp(20), dp(22), dp(20));
         GradientDrawable glow = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                 new int[] {alpha(accent, 0xD0), 0x1CFFFFFF});
-        glow.setCornerRadius(dp(28));
+        glow.setCornerRadius(corner(28));
         glow.setStroke(dp(1), 0x59FFFFFF);
         hero.setBackground(glow);
         ImageView mic = new ImageView(this);
@@ -238,8 +298,30 @@ public class MainActivity extends Activity {
         tiles.addView(tile("open", R.drawable.ic_play, "Mở TizenTube",
                 () -> TizenTube.open(this, "")), share(10));
         tiles.addView(tile("pause", paused ? R.drawable.ic_play : R.drawable.ic_pause,
-                paused ? "Tiếp tục" : "Tạm dừng", () -> flip("paused", paused, "pause")), share(10));
+                paused ? "Tiếp tục" : "Tạm dừng", () -> pause(paused ? 0 : -1)), share(10));
         page.addView(tiles, top(12));
+
+        LinearLayout timers = row();
+        timers.setClipChildren(false);
+        timers.addView(tile("t30", R.drawable.ic_pause, "Dừng 30 phút", () -> pause(30)), share(0));
+        timers.addView(tile("t60", R.drawable.ic_pause, "Dừng 1 giờ", () -> pause(60)), share(10));
+        page.addView(timers, top(10));
+
+        page.addView(section("Gợi ý nhanh"), top(18));
+        LinearLayout chips = null;
+        int count = 0;
+        for (String raw : Store.quick(this).split(",")) {
+            String word = raw.trim();
+            if (word.isEmpty()) continue;
+            if (count % 3 == 0) {
+                chips = row();
+                chips.setClipChildren(false);
+                page.addView(chips, top(8));
+            }
+            chips.addView(tile("q" + count, R.drawable.ic_play, word, () -> TizenTube.open(this, word)),
+                    share(count % 3 == 0 ? 0 : 10));
+            count++;
+        }
 
         page.addView(section("Tìm nhanh"), top(18));
         input(page, "search", "Nhập từ cần tìm trên TizenTube", "", "Tìm", value -> {
@@ -286,6 +368,22 @@ public class MainActivity extends Activity {
         page.addView(text("Chọn một dòng để mở lại. Nhấn giữ OK để thêm vào Yêu thích.", 13, MUTED, false),
                 top(6));
         String[] items = raw.split("\n");
+        Map<String, Integer> counts = new HashMap<>();
+        for (String item : items) {
+            String[] p = item.split("\t");
+            if (p.length > 3 && !p[3].trim().isEmpty()) counts.merge(p[3].trim(), 1, Integer::sum);
+        }
+        List<String> popular = new ArrayList<>(counts.keySet());
+        popular.sort((x, z) -> counts.get(z) - counts.get(x));
+        if (!popular.isEmpty()) {
+            page.addView(section("Tìm nhiều nhất"), top(14));
+            for (int i = 0; i < Math.min(3, popular.size()); i++) {
+                String query = popular.get(i);
+                page.addView(nav("p" + i, query, counts.get(query) + " lần", "Mở",
+                        () -> TizenTube.open(this, query)), top(8));
+            }
+            page.addView(section("Gần đây"), top(16));
+        }
         for (int i = 0; i < items.length; i++) {
             String[] p = items[i].split("\t");
             if (p.length < 3) continue;
@@ -319,6 +417,12 @@ public class MainActivity extends Activity {
         page.addView(section("Lệnh tắt: câu nói = từ tìm (cách nhau bằng dấu ;)"), top(16));
         input(page, "shortcuts", "ví dụ: giờ ngủ = nhạc ru ngủ", Store.shortcuts(this), "Lưu",
                 value -> save("shortcuts", value));
+        page.addView(section("Chặn từ (không cho tìm, hợp cho trẻ em)"), top(16));
+        input(page, "blocked", "ví dụ: kinh dị, ma", Store.blocked(this), "Lưu",
+                value -> save("blocked", value));
+        page.addView(section("Gợi ý nhanh ở Trang chủ (cách nhau bằng dấu phẩy)"), top(16));
+        input(page, "quick", "ví dụ: Nhạc trẻ, Hoạt hình", Store.quick(this), "Lưu",
+                value -> save("quick", value));
         page.addView(section("Thử một câu (không mở TizenTube)"), top(16));
         input(page, "try", "ví dụ: mở nhạc trẻ trên youtube", "", "Thử", value -> {
             String q = Store.route(this, value);
@@ -353,9 +457,53 @@ public class MainActivity extends Activity {
         }
         page.addView(toggle("toast", "Hiện chữ đã nghe", "Hiện \"Bạn nói: …\" trên màn hình",
                 Store.toast(this)), top(10));
-        int color = Store.get(this).getInt("accent", 0);
-        page.addView(nav("accent", "Màu giao diện", "Bấm để đổi", ACCENT_NAMES[color],
-                () -> cycle("accent", color, "accent", 0, 1, 2, 3)), top(10));
+        page.addView(nav("reset", "Khôi phục cài đặt gốc", "Giữ lại Yêu thích, Lịch sử và Từ khoá", "Đặt lại",
+                () -> {
+                    SharedPreferences.Editor editor = Store.get(this).edit();
+                    for (String key : new String[] {"expanded", "wait", "intercept", "resend",
+                            "resendDelay", "toast", "close", "beep", "paused", "pauseUntil", "accent",
+                            "style", "wall", "corner", "font", "navside", "nolabels", "nozoom", "noclock"}) {
+                        editor.remove(key);
+                    }
+                    editor.apply();
+                    render("reset");
+                }), top(16));
+    }
+
+    private void look(LinearLayout page) {
+        choice(page, "style", "Kiểu giao diện", "Kính, phẳng hoặc chỉ viền", STYLES);
+        choice(page, "accent", "Màu nhấn", "Màu của nút và tab đang chọn", ACCENT_NAMES);
+        choice(page, "wall", "Hình nền", "Đen OLED giúp đỡ chói ban đêm", WALLS);
+        choice(page, "corner", "Độ bo góc", "Hình dạng thẻ và nút", CORNERS);
+        choice(page, "font", "Cỡ chữ", "Chọn Lớn nếu ngồi xa TV", FONTS);
+        choice(page, "navside", "Vị trí thanh tab", "Bên trái hoặc bên dưới", NAVS);
+        option(page, "nolabels", "Tên trên thanh tab", "Tắt để thanh tab gọn, chỉ còn biểu tượng");
+        option(page, "nozoom", "Phóng to khi chọn", "Nút đang chọn nhô lên nhẹ");
+        option(page, "noclock", "Đồng hồ", "Hiện giờ ở góc trên");
+    }
+
+    private void choice(LinearLayout page, String key, String title, String sub, String[] names) {
+        int now = Store.number(this, key);
+        page.addView(nav(key, title, sub, names[now], () -> {
+            Store.get(this).edit().putInt(key, (now + 1) % names.length).apply();
+            render(key);
+        }), top(10));
+    }
+
+    /** Công tắc cho các tuỳ chọn mặc định bật, lưu dưới dạng "đã tắt". */
+    private void option(LinearLayout page, String key, String title, String sub) {
+        boolean off = Store.get(this).getBoolean(key, false);
+        page.addView(nav(key, title, sub, off ? "TẮT" : "BẬT", () -> flip(key, off, key)), top(10));
+    }
+
+    /** minutes: 0 = chạy lại, -1 = dừng đến khi bật lại, khác = dừng trong số phút đó. */
+    private void pause(int minutes) {
+        long until = minutes > 0 ? System.currentTimeMillis() + minutes * 60_000L : 0;
+        Store.get(this).edit().putBoolean("paused", minutes < 0).putLong("pauseUntil", until).apply();
+        if (minutes > 0) {
+            Toast.makeText(this, "Tạm dừng " + minutes + " phút", Toast.LENGTH_SHORT).show();
+        }
+        render(minutes > 0 ? "t" + minutes : "pause");
     }
 
     private void help(LinearLayout page) {
@@ -510,7 +658,7 @@ public class MainActivity extends Activity {
         v.setClickable(true);
         v.setOnClickListener(x -> run.run());
         v.setOnFocusChangeListener((x, focused) -> {
-            float scale = focused ? 1.03f : 1f;
+            float scale = focused && !Store.get(this).getBoolean("nozoom", false) ? 1.03f : 1f;
             x.animate().scaleX(scale).scaleY(scale).setDuration(120).start();
         });
     }
@@ -527,10 +675,18 @@ public class MainActivity extends Activity {
         return s;
     }
 
+    private float corner(int radius) {
+        return dp(radius) * CORNER_SCALE[Store.number(this, "corner")];
+    }
+
     private GradientDrawable shape(int fill, int stroke, int width) {
+        return shape(fill, stroke, width, 24);
+    }
+
+    private GradientDrawable shape(int fill, int stroke, int width, int radius) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(fill);
-        d.setCornerRadius(dp(24));
+        d.setCornerRadius(corner(radius));
         d.setStroke(dp(width), stroke);
         return d;
     }
@@ -538,7 +694,7 @@ public class MainActivity extends Activity {
     private TextView text(String value, int sp, int color, boolean bold) {
         TextView t = new TextView(this);
         t.setText(value);
-        t.setTextSize(sp);
+        t.setTextSize(sp * FONT_SCALE[Store.number(this, "font")]);
         t.setTextColor(color);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;

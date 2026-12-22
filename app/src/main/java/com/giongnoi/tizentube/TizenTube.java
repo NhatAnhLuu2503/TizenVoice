@@ -9,6 +9,10 @@ final class TizenTube {
     static final String PACKAGE = "io.gh.reisxd.tizentube.cobalt";
 
     static void open(Context context, String query) {
+        if (Command.containsAny(Command.clean(query), Store.blocked(context))) {
+            Toast.makeText(context, "Từ này đã bị chặn", Toast.LENGTH_LONG).show();
+            return;
+        }
         Intent intent = context.getPackageManager().getLeanbackLaunchIntentForPackage(PACKAGE);
         if (intent == null) intent = context.getPackageManager().getLaunchIntentForPackage(PACKAGE);
         if (intent == null) {

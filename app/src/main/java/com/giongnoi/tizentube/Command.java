@@ -45,7 +45,7 @@ public final class Command {
         return query;
     }
 
-    private static boolean containsAny(String text, String list) {
+    static boolean containsAny(String text, String list) {
         for (String item : list.split(",")) {
             String w = clean(item);
             if (!w.isEmpty() && word(Pattern.quote(w)).matcher(text).find()) return true;
