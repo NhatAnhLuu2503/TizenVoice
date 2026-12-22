@@ -5,6 +5,7 @@
 - Tên file APK có số phiên bản.
 
 ## Đã sửa
+- Bảng Assistant tắt hẳn sau khi nhận lệnh (kiểm tra lại, bấm Back thêm nếu còn).
 - Bản mới cài đè được lên bản cũ (dùng chữ ký cố định).
 
 **Lưu ý:** nếu đang cài bản cũ hơn 3.0, hãy gỡ một lần trước khi cài bản này.

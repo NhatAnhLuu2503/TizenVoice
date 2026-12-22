@@ -42,18 +42,46 @@ public class VoiceService extends AccessibilityService {
         }
         Store.addHistory(this, lastDone, query);
         if (Store.beep(this)) beep();
-        boolean close = Store.close(this);
-        if (close) performGlobalAction(GLOBAL_ACTION_BACK); // đóng bảng Assistant
-        long gap = close ? 150 : 0;
         boolean cold = System.currentTimeMillis() - tubeSeenAt > COLD_AFTER_MS;
-        handler.postDelayed(() -> {
+        Runnable open = () -> {
             TizenTube.open(this, query);
             tubeSeenAt = System.currentTimeMillis();
-        }, gap);
-        if (cold && !query.isEmpty() && Store.resend(this)) {
-            handler.postDelayed(() -> TizenTube.open(this, query), gap + Store.resendDelay(this));
-        }
+            if (cold && !query.isEmpty() && Store.resend(this)) {
+                handler.postDelayed(() -> TizenTube.open(this, query), Store.resendDelay(this));
+            }
+        };
+        if (Store.close(this)) closeAssistant(0, open);
+        else open.run();
     };
+
+    /**
+     * Bấm Back đến khi bảng Assistant tắt (tối đa 2 lần), còn nữa thì về Home, rồi mới chạy then.
+     * Chỉ bấm khi còn thấy bảng, để không Back nhầm trong ứng dụng khác.
+     */
+    private void closeAssistant(int tries, Runnable then) {
+        if (!assistantVisible()) {
+            then.run();
+            return;
+        }
+        if (tries >= 2) {
+            performGlobalAction(GLOBAL_ACTION_HOME);
+            handler.postDelayed(then, 300);
+            return;
+        }
+        performGlobalAction(GLOBAL_ACTION_BACK);
+        handler.postDelayed(() -> closeAssistant(tries + 1, then), 250);
+    }
+
+    private boolean assistantVisible() {
+        for (AccessibilityWindowInfo window : getWindows()) {
+            if (isAssistant(window.getRoot())) return true;
+        }
+        return isAssistant(getRootInActiveWindow());
+    }
+
+    private boolean isAssistant(AccessibilityNodeInfo node) {
+        return node != null && ASSISTANT.contentEquals(String.valueOf(node.getPackageName()));
+    }
 
     private void beep() {
         try {
