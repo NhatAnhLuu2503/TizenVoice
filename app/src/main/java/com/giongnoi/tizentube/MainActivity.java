@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
@@ -39,7 +40,8 @@ public class MainActivity extends Activity {
     private static final int[] ACCENTS = {0xFFE86A60, 0xFF4C8DF6, 0xFF9B6CF0, 0xFF1FA971};
     private static final String[] ACCENT_NAMES = {"San hô", "Xanh dương", "Tím", "Xanh lá"};
     private static final String[] TABS = {"Trang chủ", "Yêu thích", "Lịch sử", "Từ khoá", "Cài đặt", "Trợ giúp"};
-    private static final String[] ICONS = {"⌂", "★", "↺", "✎", "⚙", "?"};
+    private static final int[] ICONS = {R.drawable.ic_home, R.drawable.ic_star, R.drawable.ic_history,
+            R.drawable.ic_words, R.drawable.ic_settings, R.drawable.ic_help};
 
     private int tab;
     private int accent;
@@ -82,7 +84,8 @@ public class MainActivity extends Activity {
         accent = ACCENTS[Store.get(this).getInt("accent", 0)];
 
         LinearLayout root = row();
-        root.setBackgroundColor(BG);
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[] {blend(BG, accent, 0.16f), BG, BG}));
         root.addView(sidebar(), new LinearLayout.LayoutParams(dp(208), -1));
 
         scroll = new ScrollView(this);
@@ -126,7 +129,9 @@ public class MainActivity extends Activity {
 
         for (int i = 0; i < TABS.length; i++) {
             int index = i;
-            TextView item = text(ICONS[i] + "   " + TABS[i], 15, Color.WHITE, i == tab);
+            TextView item = text(TABS[i], 15, i == tab ? Color.WHITE : MUTED, i == tab);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            icon(item, ICONS[i], 20, 0);
             item.setPadding(dp(14), dp(11), dp(14), dp(11));
             button(item, "tab" + i, i == tab ? accent : SIDE, () -> {
                 tab = index;
@@ -134,6 +139,8 @@ public class MainActivity extends Activity {
             });
             side.addView(item, top(i == 0 ? 22 : 6));
         }
+        side.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
+        side.addView(text("Phiên bản " + version(), 11, MUTED, false));
         return side;
     }
 
@@ -144,27 +151,41 @@ public class MainActivity extends Activity {
         String state = !on ? "Cần bật trợ năng" : !installed ? "Chưa cài TizenTube"
                 : paused ? "Đang tạm dừng" : "Sẵn sàng. Nhấn nút mic và nói.";
 
-        LinearLayout hero = column();
-        hero.setPadding(dp(20), dp(18), dp(20), dp(18));
-        hero.setBackground(shape(CARD, on && installed && !paused ? GREEN : RED, 2));
-        hero.addView(text(state, 20, Color.WHITE, true));
-        hero.addView(text("Đã chuyển " + Store.get(this).getInt("count", 0) + " lệnh", 13, MUTED, false), top(4));
-        hero.addView(text("Trợ năng: " + (on ? "Đang bật" : "Đang tắt") + "   •   TizenTube: "
-                + (installed ? "Đã cài" : "Chưa cài"), 13, MUTED, false), top(6));
+        boolean ready = on && installed && !paused;
+        LinearLayout hero = row();
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        hero.setPadding(dp(22), dp(20), dp(22), dp(20));
+        GradientDrawable glow = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[] {accent, blend(accent, CARD, 0.75f)});
+        glow.setCornerRadius(dp(20));
+        hero.setBackground(glow);
+        ImageView mic = new ImageView(this);
+        mic.setImageResource(ready ? R.drawable.ic_mic : R.drawable.ic_pause);
+        mic.setPadding(dp(13), dp(13), dp(13), dp(13));
+        mic.setBackground(shape(0x33FFFFFF, 0, 0));
+        hero.addView(mic, new LinearLayout.LayoutParams(dp(56), dp(56)));
+        LinearLayout words = column();
+        words.setPadding(dp(16), 0, 0, 0);
+        words.addView(text(state, 21, Color.WHITE, true));
+        words.addView(text("Trợ năng: " + (on ? "Đang bật" : "Đang tắt") + "   •   TizenTube: "
+                + (installed ? "Đã cài" : "Chưa cài"), 13, Color.WHITE, false), top(4));
+        words.addView(text("Đã chuyển " + Store.get(this).getInt("count", 0) + " lệnh",
+                13, Color.WHITE, false), top(2));
+        hero.addView(words);
         page.addView(hero, top(14));
 
         if (!on) {
             page.addView(nav("a11y", "Bật trợ năng cho Tizen Voice",
                     "Cần làm một lần để đọc được câu bạn nói", "Mở", this::openAccessibility), top(12));
         }
-        page.addView(nav("pause", paused ? "Tiếp tục điều hướng" : "Tạm dừng điều hướng",
-                "Khi tạm dừng, mọi lệnh do Assistant xử lý", paused ? "Tiếp tục" : "Tạm dừng",
-                () -> flip("paused", paused, "pause")), top(12));
-        page.addView(nav("open", "Mở TizenTube", "Vào trang chính", "Mở",
-                () -> TizenTube.open(this, "")), top(10));
-
-        page.addView(nav("speak", "Nói để tìm", "Dùng nhận giọng nói của TV ngay trong app", "Nói",
-                this::speak), top(10));
+        LinearLayout tiles = row();
+        tiles.setClipChildren(false);
+        tiles.addView(tile("speak", R.drawable.ic_mic, "Nói để tìm", this::speak), share(0));
+        tiles.addView(tile("open", R.drawable.ic_play, "Mở TizenTube",
+                () -> TizenTube.open(this, "")), share(10));
+        tiles.addView(tile("pause", paused ? R.drawable.ic_play : R.drawable.ic_pause,
+                paused ? "Tiếp tục" : "Tạm dừng", () -> flip("paused", paused, "pause")), share(10));
+        page.addView(tiles, top(12));
 
         page.addView(section("Tìm nhanh"), top(18));
         input(page, "search", "Nhập từ cần tìm trên TizenTube", "", "Tìm", value -> {
@@ -298,6 +319,44 @@ public class MainActivity extends Activity {
     }
 
     // ----- Thành phần giao diện -----
+
+    private View tile(String tag, int image, String label, Runnable run) {
+        TextView t = text(label, 14, Color.WHITE, true);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(10), dp(16), dp(10), dp(14));
+        icon(t, image, 30, 1);
+        button(t, tag, CARD, run);
+        return t;
+    }
+
+    /** Gắn biểu tượng vào chữ: side 0 = bên trái, 1 = phía trên. */
+    private void icon(TextView t, int image, int size, int side) {
+        Drawable d = getDrawable(image).mutate();
+        d.setBounds(0, 0, dp(size), dp(size));
+        t.setCompoundDrawables(side == 0 ? d : null, side == 1 ? d : null, null, null);
+        t.setCompoundDrawablePadding(dp(side == 0 ? 12 : 8));
+    }
+
+    private LinearLayout.LayoutParams share(int marginLeft) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+        p.leftMargin = dp(marginLeft);
+        return p;
+    }
+
+    private int blend(int a, int b, float amount) {
+        return Color.rgb(
+                Math.round(Color.red(a) + (Color.red(b) - Color.red(a)) * amount),
+                Math.round(Color.green(a) + (Color.green(b) - Color.green(a)) * amount),
+                Math.round(Color.blue(a) + (Color.blue(b) - Color.blue(a)) * amount));
+    }
+
+    private String version() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "?";
+        }
+    }
 
     private void input(LinearLayout page, String tag, String hint, String value, String action,
             Consumer<String> done) {

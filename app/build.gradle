@@ -6,8 +6,20 @@ android {
         applicationId 'com.giongnoi.tizentube'
         minSdk 24
         targetSdk 34
-        versionCode 4
-        versionName "2.0"
+        versionCode((System.getenv('BUILD_NUMBER') ?: '6').toInteger())
+        versionName "3.0.${System.getenv('BUILD_NUMBER') ?: '0'}"
+    }
+    // Chữ ký cố định để bản mới cài đè được lên bản cũ. File khoá nằm ngoài repo.
+    signingConfigs {
+        debug {
+            def path = System.getenv('KEYSTORE_PATH')
+            if (path) {
+                storeFile file(path)
+                storePassword 'android'
+                keyAlias 'androiddebugkey'
+                keyPassword 'android'
+            }
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

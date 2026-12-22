@@ -1,4 +1,4 @@
-# TizenVoice
+# Tizen Voice
 
 Ứng dụng cho Google TV / Android TV: đọc câu bạn nói với Google Assistant (qua quyền Trợ năng) và chuyển lệnh liên quan đến YouTube sang TizenTube Cobalt.
 
@@ -11,8 +11,8 @@
 
 ## Cài đặt
 1. Cài [TizenTube Cobalt](https://github.com/reisxd/TizenTubeCobalt/releases/latest).
-2. Tải `TizenVoice.apk` ở mục **Releases** của trang này rồi cài lên TV.
-   Nếu đã cài bản cũ mà không cài đè được, hãy gỡ bản cũ trước.
+2. Tải file `TizenVoice-<phiên bản>.apk` ở mục **Releases** của trang này rồi cài lên TV.
+   Nếu đang dùng bản cũ hơn 3.0, hãy gỡ một lần trước.
 3. Mở Tizen Voice > **Mở cài đặt trợ năng** > bật **Tizen Voice**.
 
 Nếu TV ẩn menu trợ năng, dùng adb:
