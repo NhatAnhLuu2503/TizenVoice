@@ -1,14 +1,16 @@
 ## Phần mới
-- Cập nhật ngay trong app (Cài đặt > Cập nhật): kiểm tra, tải và cài bản mới từ GitHub Releases.
-- Thanh tab chuyển sang bên trái (vẫn chọn được bên dưới).
-- Mục Giao diện: 3 kiểu, 7 màu, 4 hình nền, độ bo góc, cỡ chữ, thanh tab gọn, đồng hồ.
-- Hẹn giờ tạm dừng 30 phút hoặc 1 giờ.
-- Gợi ý nhanh, chặn từ, thống kê từ tìm nhiều nhất, khôi phục cài đặt gốc.
+- Cá nhân hóa: tên và lời chào theo buổi, ẩn/hiện nút hẹn giờ, gợi ý nhanh và ô tìm nhanh ở Trang chủ.
+- Giờ yên tĩnh: tự tạm dừng vào ban đêm (22h–6h, 23h–7h hoặc 0h–6h).
+- Trang chủ hiện còn bao nhiêu phút khi đang tạm dừng.
+- Sao lưu và khôi phục cài đặt bằng một mã.
+- Cập nhật ngay trong app, giao diện kính, thanh tab bên trái, mục Giao diện, hẹn giờ, gợi ý nhanh, chặn từ, yêu thích, nói để tìm.
+
+- Sửa từ Assistant hay nghe sai (ví dụ "nhạc chẻ" thành "nhạc trẻ").
+- Nút Lặp lại lần cuối ở Trang chủ, và đếm số lệnh trong ngày.
+- Tự dùng nền đen ban đêm (21h–6h).
 
 ## Đã sửa
-- Chỉ đọc dòng câu nói ở trên cùng của Assistant, không tìm nhầm theo kết quả bên dưới.
-- Mở TizenTube không còn tải lại trang chủ, nên lệnh tìm không bị mất giữa chừng.
-- Bỏ qua bảng Assistant vài giây sau khi đã nhận lệnh.
-- Nhận được câu nói dài khi Assistant xuống dòng.
-- Không đọc nhầm dòng báo lỗi của Google Assistant như một câu nói.
-- Câu nói đầu tiên không còn bị nhãn "Đang lắng nghe" phía trên chặn.
+- Câu dài khi Assistant xuống dòng được gom đủ.
+- Không đọc nhầm nhãn "Đang lắng nghe" và dòng báo lỗi của Assistant.
+- Không tìm nhầm theo kết quả bên dưới.
+- Mở TizenTube không còn tải lại trang chủ.

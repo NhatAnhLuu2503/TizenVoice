@@ -14,8 +14,20 @@ final class Store {
     }
 
     static boolean paused(Context c) {
-        return get(c).getBoolean("paused", false)
-                || System.currentTimeMillis() < get(c).getLong("pauseUntil", 0);
+        if (get(c).getBoolean("paused", false)
+                || System.currentTimeMillis() < get(c).getLong("pauseUntil", 0)) return true;
+        return inQuietHours(c);
+    }
+
+    /** Giờ yên tĩnh: tự tạm dừng trong khoảng giờ đã chọn (có thể qua nửa đêm). */
+    static boolean inQuietHours(Context c) {
+        int idx = get(c).getInt("quiet", 0);
+        if (idx == 0) return false;
+        int[][] ranges = {{-1, 0}, {22, 6}, {23, 7}, {0, 6}};
+        int from = ranges[idx][0];
+        int to = ranges[idx][1];
+        int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        return from < to ? hour >= from && hour < to : hour >= from || hour < to;
     }
     static String blocked(Context c) { return get(c).getString("blocked", ""); }
     static String quick(Context c) {
@@ -62,7 +74,26 @@ final class Store {
     static String shortcuts(Context c) { return get(c).getString("shortcuts", ""); }
 
     static String route(Context c, String heard) {
-        return Command.route(heard, expanded(c), extra(c), keep(c), shortcuts(c));
+        return Command.route(applyFixes(c, heard), expanded(c), extra(c), keep(c), shortcuts(c));
+    }
+
+    static String fixes(Context c) { return get(c).getString("fixes", ""); }
+
+    /** Sửa từ Assistant hay nghe sai, ví dụ "nhạc chẻ = nhạc trẻ". */
+    static String applyFixes(Context c, String heard) {
+        String text = Command.clean(heard);
+        for (String item : fixes(c).split(";")) {
+            String[] pair = item.split("=", 2);
+            if (pair.length == 2 && !Command.clean(pair[0]).isEmpty()) {
+                text = text.replace(Command.clean(pair[0]), Command.clean(pair[1]));
+            }
+        }
+        return text;
+    }
+
+    static int todayCount(Context c) {
+        String today = new SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(new Date());
+        return today.equals(get(c).getString("dayKey", "")) ? get(c).getInt("dayCount", 0) : 0;
     }
 
     /** query = null nghĩa là câu này được để mặc định. */
@@ -78,7 +109,14 @@ final class Store {
             if (!old[i].isEmpty()) all.append('\n').append(old[i]);
         }
         SharedPreferences.Editor editor = get(c).edit().putString("history", all.toString());
-        if (query != null) editor.putInt("count", get(c).getInt("count", 0) + 1);
+        if (query != null) {
+            String today = new SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(new Date());
+            int day = today.equals(get(c).getString("dayKey", "")) ? get(c).getInt("dayCount", 0) : 0;
+            editor.putInt("count", get(c).getInt("count", 0) + 1)
+                    .putString("dayKey", today)
+                    .putInt("dayCount", day + 1)
+                    .putString("lastQuery", query.isEmpty() ? get(c).getString("lastQuery", "") : query);
+        }
         editor.apply();
     }
 }

@@ -31,6 +31,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
 import android.provider.Settings;
+import android.util.Base64;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -78,6 +79,8 @@ public class MainActivity extends Activity {
     private ScrollView scroll;
     private LinearLayout bar;
     private String testResult = "";
+    private String backupCode = "";
+    private static final String[] QUIET = {"Tắt", "22h–6h", "23h–7h", "0h–6h"};
 
     // ----- Cập nhật OTA -----
     private static final String RELEASES =
@@ -260,6 +263,8 @@ public class MainActivity extends Activity {
     private Drawable wallpaper() {
         int width = getResources().getDisplayMetrics().widthPixels;
         int wall = Store.number(this, "wall");
+        int hourNow = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        if (Store.get(this).getBoolean("autoNight", false) && (hourNow >= 21 || hourNow < 6)) wall = 3;
         if (wall == 3) return new ColorDrawable(Color.BLACK);
         int[] base = wall == 1 ? new int[] {0xFF2B1530, 0xFF3A1C1C}
                 : wall == 2 ? new int[] {0xFF06202E, 0xFF0B1440} : new int[] {0xFF0F1420, 0xFF1A1630};
@@ -309,6 +314,17 @@ public class MainActivity extends Activity {
         boolean on = serviceEnabled();
         boolean installed = tubeInstalled();
         boolean paused = Store.paused(this);
+        if (!Store.get(this).getBoolean("nogreet", false)) {
+            String who = Store.get(this).getString("name", "").trim();
+            int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+            String part = hour < 11 ? "buổi sáng" : hour < 18 ? "buổi chiều" : "buổi tối";
+            page.addView(text("Chào " + (who.isEmpty() ? "bạn" : who) + ", chúc " + part + " vui vẻ",
+                    15, MUTED, false), top(0));
+        }
+        long left = Store.get(this).getLong("pauseUntil", 0) - System.currentTimeMillis();
+        if (paused && left > 0) {
+            page.addView(text("Tạm dừng còn " + (left / 60000 + 1) + " phút", 13, MUTED, false), top(4));
+        }
         String state = !on ? "Cần bật trợ năng" : !installed ? "Chưa cài TizenTube"
                 : paused ? "Đang tạm dừng" : "Sẵn sàng. Nhấn nút mic và nói.";
 
@@ -331,7 +347,7 @@ public class MainActivity extends Activity {
         words.addView(text(state, 21, Color.WHITE, true));
         words.addView(text("Trợ năng: " + (on ? "Đang bật" : "Đang tắt") + "   •   TizenTube: "
                 + (installed ? "Đã cài" : "Chưa cài"), 13, Color.WHITE, false), top(4));
-        words.addView(text("Đã chuyển " + Store.get(this).getInt("count", 0) + " lệnh",
+        words.addView(text("Đã chuyển " + Store.get(this).getInt("count", 0) + " lệnh · hôm nay " + Store.todayCount(this),
                 13, Color.WHITE, false), top(2));
         hero.addView(words);
         page.addView(hero, top(14));
@@ -348,13 +364,21 @@ public class MainActivity extends Activity {
         tiles.addView(tile("pause", paused ? R.drawable.ic_play : R.drawable.ic_pause,
                 paused ? "Tiếp tục" : "Tạm dừng", () -> pause(paused ? 0 : -1)), share(10));
         page.addView(tiles, top(12));
+        String last = Store.get(this).getString("lastQuery", "");
+        if (!last.isEmpty()) {
+            page.addView(nav("replay", "Lặp lại lần cuối", "Tìm lại: " + last, "Mở",
+                    () -> TizenTube.open(this, last)), top(10));
+        }
 
+        if (!hidden("hideTimers")) {
         LinearLayout timers = row();
         timers.setClipChildren(false);
         timers.addView(tile("t30", R.drawable.ic_pause, "Dừng 30 phút", () -> pause(30)), share(0));
         timers.addView(tile("t60", R.drawable.ic_pause, "Dừng 1 giờ", () -> pause(60)), share(10));
         page.addView(timers, top(10));
+        }
 
+        if (!hidden("hideQuick")) {
         page.addView(section("Gợi ý nhanh"), top(18));
         LinearLayout chips = null;
         int count = 0;
@@ -371,10 +395,13 @@ public class MainActivity extends Activity {
             count++;
         }
 
+        }
+        if (!hidden("hideSearch")) {
         page.addView(section("Tìm nhanh"), top(18));
         input(page, "search", "Nhập từ cần tìm trên TizenTube", "", "Tìm", value -> {
             if (!value.isEmpty()) TizenTube.open(this, value);
         });
+        }
     }
 
     private void favorites(LinearLayout page) {
@@ -465,6 +492,9 @@ public class MainActivity extends Activity {
         page.addView(section("Lệnh tắt: câu nói = từ tìm (cách nhau bằng dấu ;)"), top(16));
         input(page, "shortcuts", "ví dụ: giờ ngủ = nhạc ru ngủ", Store.shortcuts(this), "Lưu",
                 value -> save("shortcuts", value));
+        page.addView(section("Sửa từ nhận sai (sai = đúng, cách nhau bằng dấu ;)"), top(16));
+        input(page, "fixes", "ví dụ: nhạc chẻ = nhạc trẻ; sơn thùng = sơn tùng", Store.fixes(this), "Lưu",
+                value -> save("fixes", value));
         page.addView(section("Chặn từ (không cho tìm, hợp cho trẻ em)"), top(16));
         input(page, "blocked", "ví dụ: kinh dị, ma", Store.blocked(this), "Lưu",
                 value -> save("blocked", value));
@@ -516,6 +546,26 @@ public class MainActivity extends Activity {
             page.addView(nav("check", "Kiểm tra cập nhật", "Tìm bản mới trên GitHub", "Kiểm tra",
                     this::checkUpdate), top(8));
         }
+        page.addView(section("Tên và lời chào"), top(16));
+        input(page, "name", "Tên của bạn", Store.get(this).getString("name", ""), "Lưu",
+                value -> save("name", value));
+        option(page, "nogreet", "Lời chào", "Hiện lời chào theo buổi ở Trang chủ");
+        page.addView(section("Trang chủ"), top(16));
+        option(page, "hideTimers", "Nút hẹn giờ", "Ẩn nút Dừng 30 phút và 1 giờ");
+        option(page, "hideQuick", "Gợi ý nhanh", "Ẩn các nút gợi ý ở Trang chủ");
+        option(page, "hideSearch", "Ô tìm nhanh", "Ẩn ô tìm nhanh ở Trang chủ");
+        page.addView(section("Tự động"), top(16));
+        choice(page, "quiet", "Giờ yên tĩnh", "Tự tạm dừng trong khoảng giờ này", QUIET);
+        boolean night = Store.get(this).getBoolean("autoNight", false);
+        page.addView(nav("autoNight", "Nền tối ban đêm", "Tự dùng nền đen OLED từ 21h đến 6h",
+                night ? "BẬT" : "TẮT", () -> flip("autoNight", night, "autoNight")), top(10));
+        page.addView(section("Sao lưu"), top(16));
+        page.addView(nav("backup", "Sao lưu cài đặt", "Tạo mã để khôi phục sau hoặc trên máy khác", "Tạo", () -> {
+            backupCode = makeBackup();
+            render("backup");
+        }), top(8));
+        if (!backupCode.isEmpty()) page.addView(info("Mã sao lưu (chép lại)", backupCode), top(8));
+        input(page, "restore", "Dán mã sao lưu để khôi phục", "", "Khôi phục", this::restore);
         page.addView(nav("reset", "Khôi phục cài đặt gốc", "Giữ lại Yêu thích, Lịch sử và Từ khoá", "Đặt lại",
                 () -> {
                     SharedPreferences.Editor editor = Store.get(this).edit();
@@ -887,6 +937,51 @@ public class MainActivity extends Activity {
         Store.get(this).edit().putString(key, value).apply();
         Toast.makeText(this, "Đã lưu", Toast.LENGTH_SHORT).show();
         render(key);
+    }
+
+    private boolean hidden(String key) {
+        return Store.get(this).getBoolean(key, false);
+    }
+
+    /** Gói mọi cài đặt (trừ lịch sử) thành một chuỗi để sao lưu. */
+    private String makeBackup() {
+        StringBuilder b = new StringBuilder();
+        for (java.util.Map.Entry<String, ?> e : Store.get(this).getAll().entrySet()) {
+            String k = e.getKey();
+            if (k.equals("history") || k.equals("seen") || k.equals("lastOpen") || k.equals("count")) continue;
+            Object v = e.getValue();
+            String type = v instanceof Boolean ? "b" : v instanceof Integer ? "i" : v instanceof Long ? "l" : "s";
+            b.append(type).append('|').append(k).append('|')
+                    .append(Base64.encodeToString(String.valueOf(v).getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP))
+                    .append('\n');
+        }
+        return Base64.encodeToString(b.toString().getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+    }
+
+    private void restore(String code) {
+        try {
+            String text = new String(Base64.decode(code, Base64.DEFAULT), StandardCharsets.UTF_8);
+            SharedPreferences.Editor editor = Store.get(this).edit();
+            int count = 0;
+            for (String line : text.split("\n")) {
+                String[] p = line.split("\\|", 3);
+                if (p.length < 3) continue;
+                String key = p[1];
+                String raw = new String(Base64.decode(p[2], Base64.DEFAULT), StandardCharsets.UTF_8);
+                switch (p[0]) {
+                    case "b": editor.putBoolean(key, Boolean.parseBoolean(raw)); break;
+                    case "i": editor.putInt(key, Integer.parseInt(raw)); break;
+                    case "l": editor.putLong(key, Long.parseLong(raw)); break;
+                    default: editor.putString(key, raw);
+                }
+                count++;
+            }
+            editor.apply();
+            Toast.makeText(this, "Đã khôi phục " + count + " mục", Toast.LENGTH_SHORT).show();
+            render("restore");
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "Mã không đúng", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void flip(String key, boolean current, String focus) {
