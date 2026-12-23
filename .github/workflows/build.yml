@@ -34,7 +34,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release create "v3.0.$BUILD_NUMBER" "TizenVoice-3.0.$BUILD_NUMBER.apk"
+          gh release create "v3.1.$BUILD_NUMBER" "TizenVoice-3.1.$BUILD_NUMBER.apk"
           --target "${{ github.sha }}"
-          --title "Tizen Voice 3.0.$BUILD_NUMBER"
+          --title "Tizen Voice 3.1.$BUILD_NUMBER"
           --notes-file app/ghi_chu.md
