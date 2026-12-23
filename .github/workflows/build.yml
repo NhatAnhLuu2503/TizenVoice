@@ -10,7 +10,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      BUILD_NUMBER: ${{ github.run_number }}
+      OFFSET: ${{ github.run_number - 18 }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -24,17 +24,24 @@ jobs:
           test -n "$KEY" || { echo "::error::Chưa tạo secret SIGNING_KEY"; exit 1; }
           echo "$KEY" | base64 -d > "$RUNNER_TEMP/tv.keystore"
           echo "KEYSTORE_PATH=$RUNNER_TEMP/tv.keystore" >> "$GITHUB_ENV"
+      - name: Thiết lập phiên bản
+        run: |
+          if [ "$OFFSET" -le 0 ]; then
+            echo "VERSION=3.1" >> "$GITHUB_ENV"
+          else
+            echo "VERSION=3.1.$OFFSET" >> "$GITHUB_ENV"
+          fi
       - run: gradle --no-daemon assembleDebug
-      - run: cp app/build/outputs/apk/debug/app-debug.apk "TizenVoice-3.1.$BUILD_NUMBER.apk"
+      - run: cp app/build/outputs/apk/debug/app-debug.apk "TizenVoice-$VERSION.apk"
       - uses: actions/upload-artifact@v6
         with:
-          name: TizenVoice-3.1.${{ github.run_number }}
+          name: TizenVoice-${{ env.VERSION }}
           path: TizenVoice-*.apk
       - name: Tạo Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release create "v3.1.$BUILD_NUMBER" "TizenVoice-3.1.$BUILD_NUMBER.apk"
+          gh release create "v$VERSION" "TizenVoice-$VERSION.apk"
           --target "${{ github.sha }}"
-          --title "Tizen Voice 3.1.$BUILD_NUMBER"
+          --title "Tizen Voice $VERSION"
           --notes-file app/ghi_chu.md
