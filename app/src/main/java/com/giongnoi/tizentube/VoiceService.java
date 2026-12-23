@@ -134,6 +134,15 @@ public class VoiceService extends AccessibilityService {
      * Kết quả liên quan nằm bên dưới nên bị bỏ qua.
      */
     private void handle(List<String[]> texts) {
+        // Assistant báo lỗi: huỷ lệnh đang chờ, không đọc dòng báo lỗi như một câu nói.
+        for (String[] item : texts) {
+            String lower = Command.clean(item[1]);
+            if (lower.contains("sự cố") || lower.contains("thử lại") || lower.startsWith("bạn nói")) {
+                handler.removeCallbacks(act);
+                pendingQuery = null;
+                return;
+            }
+        }
         Collections.sort(texts, (x, y) -> Integer.compare(Integer.parseInt(x[2]), Integer.parseInt(y[2])));
         String[] line = null;
         boolean queryView = false;
@@ -146,6 +155,19 @@ public class VoiceService extends AccessibilityService {
             }
             if (line == null) line = item;
         }
+        // Không có ô câu nói: lấy dòng đầu tiên (trong 3 dòng đầu) mà Trợ năng hiểu được là lệnh,
+        // để nhãn như "Đang lắng nghe" phía trên không chặn câu thật phía dưới.
+        if (!queryView) {
+            int checked = 0;
+            for (String[] item : texts) {
+                if (isNoise(item[1])) continue;
+                if (checked++ >= 3) break;
+                if (Store.route(this, item[1]) != null) {
+                    line = item;
+                    break;
+                }
+            }
+        }
         if (line == null) return;
 
         int top = Integer.parseInt(line[2]);
@@ -153,7 +175,20 @@ public class VoiceService extends AccessibilityService {
         // Đang chờ một câu: chữ nằm thấp hơn dòng đó không được thay thế nó.
         if (!queryView && pendingQuery != null && top > pendingTop + tolerance) return;
 
-        String text = line[1];
+        // Câu dài thường xuống dòng: gom các dòng liền nhau ngay bên dưới (tối đa 3 dòng).
+        StringBuilder joined = new StringBuilder(line[1]);
+        int lastBottom = Integer.parseInt(line[3]);
+        int gap = Math.round(20 * getResources().getDisplayMetrics().density);
+        int extra = 0;
+        for (int i = texts.indexOf(line) + 1; i < texts.size() && extra < 3; i++) {
+            String[] next = texts.get(i);
+            if (isNoise(next[1])) continue;
+            if (Integer.parseInt(next[2]) - lastBottom > gap) break;
+            joined.append(' ').append(next[1]);
+            lastBottom = Integer.parseInt(next[3]);
+            extra++;
+        }
+        String text = joined.toString();
         String query = Store.route(this, text);
         if (query == null) {
             handler.removeCallbacks(act);
@@ -170,7 +205,7 @@ public class VoiceService extends AccessibilityService {
             pendingQuery = query;
             pendingTop = top;
             handler.removeCallbacks(act);
-            handler.postDelayed(act, Store.debounce(this));
+            handler.postDelayed(act, Store.debounce(this) + (text.length() > 30 ? 400 : 0));
         }
     }
 
@@ -182,7 +217,9 @@ public class VoiceService extends AccessibilityService {
                 || lower.startsWith("thử ") || lower.startsWith("try ") || lower.startsWith("nói ")
                 || lower.startsWith("hãy nói") || lower.startsWith("đang nghe")
                 || lower.startsWith("listening") || lower.equals("google")
-                || lower.equals("google assistant") || lower.equals("trợ lý google");
+                || lower.equals("google assistant") || lower.equals("trợ lý google")
+                || lower.contains("lắng nghe") || lower.contains("nói bây giờ")
+                || lower.contains("nói gì") || lower.equals("nói đi");
     }
 
     private void collect(AccessibilityNodeInfo node, List<String[]> out) {
@@ -192,7 +229,7 @@ public class VoiceService extends AccessibilityService {
             Rect bounds = new Rect();
             node.getBoundsInScreen(bounds);
             out.add(new String[] {String.valueOf(node.getViewIdResourceName()), text.toString().trim(),
-                    String.valueOf(bounds.top)});
+                    String.valueOf(bounds.top), String.valueOf(bounds.bottom)});
         }
         for (int i = 0; i < node.getChildCount(); i++) collect(node.getChild(i), out);
     }

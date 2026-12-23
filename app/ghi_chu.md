@@ -9,3 +9,6 @@
 - Chỉ đọc dòng câu nói ở trên cùng của Assistant, không tìm nhầm theo kết quả bên dưới.
 - Mở TizenTube không còn tải lại trang chủ, nên lệnh tìm không bị mất giữa chừng.
 - Bỏ qua bảng Assistant vài giây sau khi đã nhận lệnh.
+- Nhận được câu nói dài khi Assistant xuống dòng.
+- Không đọc nhầm dòng báo lỗi của Google Assistant như một câu nói.
+- Câu nói đầu tiên không còn bị nhãn "Đang lắng nghe" phía trên chặn.
