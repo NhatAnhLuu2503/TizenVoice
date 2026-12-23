@@ -25,10 +25,10 @@ jobs:
           echo "$KEY" | base64 -d > "$RUNNER_TEMP/tv.keystore"
           echo "KEYSTORE_PATH=$RUNNER_TEMP/tv.keystore" >> "$GITHUB_ENV"
       - run: gradle --no-daemon assembleDebug
-      - run: cp app/build/outputs/apk/debug/app-debug.apk "TizenVoice-3.0.$BUILD_NUMBER.apk"
+      - run: cp app/build/outputs/apk/debug/app-debug.apk "TizenVoice-3.1.$BUILD_NUMBER.apk"
       - uses: actions/upload-artifact@v6
         with:
-          name: TizenVoice-3.0.${{ github.run_number }}
+          name: TizenVoice-3.1.${{ github.run_number }}
           path: TizenVoice-*.apk
       - name: Tạo Release
         env:
