@@ -14,3 +14,4 @@
 - Không đọc nhầm nhãn "Đang lắng nghe" và dòng báo lỗi của Assistant.
 - Không tìm nhầm theo kết quả bên dưới.
 - Mở TizenTube không còn tải lại trang chủ.
+- Không đọc nhầm tiêu đề "Các video liên quan" của Assistant như một câu nói.

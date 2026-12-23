@@ -219,7 +219,9 @@ public class VoiceService extends AccessibilityService {
                 || lower.startsWith("listening") || lower.equals("google")
                 || lower.equals("google assistant") || lower.equals("trợ lý google")
                 || lower.contains("lắng nghe") || lower.contains("nói bây giờ")
-                || lower.contains("nói gì") || lower.equals("nói đi");
+                || lower.contains("nói gì") || lower.equals("nói đi")
+                || lower.contains("liên quan") || lower.startsWith("các video")
+                || lower.contains("kết quả") || lower.contains("xem thêm");
     }
 
     private void collect(AccessibilityNodeInfo node, List<String[]> out) {
