@@ -1,4 +1,4 @@
-# Tizen Voice
+ # Tizen Voice
 
 Ứng dụng cho Google TV / Android TV: đọc câu bạn nói với Google Assistant (qua quyền Trợ năng) và chuyển lệnh liên quan đến YouTube sang TizenTube Cobalt.
 
