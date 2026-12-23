@@ -12,7 +12,7 @@
 ## Cài đặt
 1. Cài [TizenTube Cobalt](https://github.com/reisxd/TizenTubeCobalt/releases/latest).
 2. Tải file `TizenVoice-<phiên bản>.apk` ở mục **Releases** của trang này rồi cài lên TV.
-   Nếu đang dùng bản cũ hơn 3.0, hãy gỡ một lần trước.
+   Nếu đang dùng bản cũ hơn 3.1, hãy gỡ một lần trước.
 3. Mở Tizen Voice > **Mở cài đặt trợ năng** > bật **Tizen Voice**.
 
 Nếu TV ẩn menu trợ năng, dùng adb:

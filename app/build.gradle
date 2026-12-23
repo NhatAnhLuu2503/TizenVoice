@@ -7,7 +7,7 @@ android {
         minSdk 24
         targetSdk 34
         versionCode((System.getenv('BUILD_NUMBER') ?: '6').toInteger())
-        versionName "3.0.${System.getenv('BUILD_NUMBER') ?: '0'}"
+        versionName "3.1.${System.getenv('BUILD_NUMBER') ?: '0'}"
     }
     // Chữ ký cố định để bản mới cài đè được lên bản cũ. File khoá nằm ngoài repo.
     signingConfigs {

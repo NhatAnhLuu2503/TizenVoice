@@ -3,21 +3,10 @@ package com.giongnoi.tizentube;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.BroadcastReceiver;
-import android.content.Context;
-import android.content.IntentFilter;
-import android.os.Build;
-import android.os.Environment;
-import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
-import org.json.JSONArray;
-import org.json.JSONObject;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -28,11 +17,13 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
-import android.speech.RecognizerIntent;
+import android.os.Environment;
 import android.provider.Settings;
-import android.util.Base64;
+import android.speech.RecognizerIntent;
 import android.text.InputType;
+import android.util.Base64;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -40,6 +31,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -47,44 +39,55 @@ import android.widget.TextClock;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 
+/** Màn hình chính của Tizen Voice: bố cục thẻ kính, thanh điều hướng và các mục cài đặt. */
 public class MainActivity extends Activity {
-    private static final int SIDE = 0xFF1D2331;
-    private static final int CARD = 0xFF262E3F;
-    private static final int MUTED = 0xFFD0D6E6;
-    private static final int GREEN = 0xFF6EE7A8;
-    private static final int RED = 0xFFFF9E96;
-    private static final int[] ACCENTS = {0xFFE86A60, 0xFF4C8DF6, 0xFF9B6CF0, 0xFF1FA971,
-            0xFFE5539A, 0xFFE89A2C, 0xFF14AFC4};
-    private static final String[] ACCENT_NAMES = {"San hô", "Xanh dương", "Tím", "Xanh lá", "Hồng", "Cam", "Ngọc"};
     private static final String[] TABS = {"Trang chủ", "Yêu thích", "Lịch sử", "Từ khoá", "Giao diện",
             "Cài đặt", "Trợ giúp"};
     private static final int[] ICONS = {R.drawable.ic_home, R.drawable.ic_star, R.drawable.ic_history,
             R.drawable.ic_words, R.drawable.ic_palette, R.drawable.ic_settings, R.drawable.ic_help};
-    private static final String[] STYLES = {"Liquid glass", "Phẳng", "Viền mảnh"};
+    private static final int[] ACCENTS = {0xFFE86A60, 0xFF4C8DF6, 0xFF9B6CF0, 0xFF1FA971,
+            0xFFE5539A, 0xFFE89A2C, 0xFF14AFC4};
+    private static final String[] ACCENT_NAMES = {"San hô", "Xanh dương", "Tím", "Xanh lá", "Hồng", "Cam", "Ngọc"};
+    private static final String[] STYLES = {"Kính mờ", "Phẳng", "Viền mảnh"};
     private static final String[] WALLS = {"Loang màu", "Hoàng hôn", "Đại dương", "Đen OLED"};
     private static final String[] CORNERS = {"Tròn", "Bo vừa", "Vuông"};
     private static final float[] CORNER_SCALE = {1f, 0.55f, 0.15f};
     private static final String[] FONTS = {"Vừa", "Lớn", "Nhỏ"};
     private static final float[] FONT_SCALE = {1f, 1.15f, 0.9f};
     private static final String[] NAVS = {"Bên trái", "Bên dưới"};
+    private static final String[] DENSITY = {"Vừa", "Gọn", "Thoáng"};
+    private static final float[] SCALE = {1f, 0.85f, 1.15f};
+    private static final String[] QUIET = {"Tắt", "22h–6h", "23h–7h", "0h–6h"};
+    private static final String RELEASES =
+            "https://api.github.com/repos/NhatAnhLuu2503/TizenVoice/releases/latest";
+    private static final int MUTED = 0xFFC9D1E0;
+    private static final int RED = 0xFFFF9E96;
 
     private int tab;
     private int accent;
+    private boolean unlocked;
     private ScrollView scroll;
-    private LinearLayout bar;
+    private LinearLayout nav;
     private String testResult = "";
     private String backupCode = "";
-    private static final String[] QUIET = {"Tắt", "22h–6h", "23h–7h", "0h–6h"};
-
-    // ----- Cập nhật OTA -----
-    private static final String RELEASES =
-            "https://api.github.com/repos/NhatAnhLuu2503/TizenVoice/releases/latest";
     private String updateText = "";
     private String updateUrl = "";
     private String updateName = "";
@@ -101,24 +104,16 @@ public class MainActivity extends Activity {
         }
     };
 
+    // ===================== Vòng đời =====================
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
+        if (state != null) tab = state.getInt("tab");
         IntentFilter done = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(downloaded, done, Context.RECEIVER_EXPORTED);
         else registerReceiver(downloaded, done);
-        if (state != null) tab = state.getInt("tab");
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        try {
-            unregisterReceiver(downloaded);
-        } catch (IllegalArgumentException ignored) {
-            // Đã gỡ trước đó.
-        }
     }
 
     @Override
@@ -133,12 +128,22 @@ public class MainActivity extends Activity {
         render("tab" + tab);
     }
 
-    /** Nút Back: nhảy về thanh tab, rồi về Trang chủ, rồi mới thoát. */
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        try {
+            unregisterReceiver(downloaded);
+        } catch (IllegalArgumentException ignored) {
+            // Đã gỡ trước đó.
+        }
+    }
+
+    /** Back: về thanh điều hướng, rồi về Trang chủ, rồi mới thoát. */
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK && bar != null) {
-            if (!bar.hasFocus()) {
-                View current = bar.findViewWithTag("tab" + tab);
+        if (keyCode == KeyEvent.KEYCODE_BACK && nav != null) {
+            if (!nav.hasFocus()) {
+                View current = nav.findViewWithTag("tab" + tab);
                 if (current != null && current.requestFocus()) return true;
             }
             if (tab != 0) {
@@ -150,24 +155,38 @@ public class MainActivity extends Activity {
         return super.onKeyUp(keyCode, event);
     }
 
-    /** Vẽ lại màn hình; focusTag giữ con trỏ remote ở đúng nút vừa bấm. */
-    private void render(String focusTag) {
-        int y = scroll == null || focusTag.startsWith("tab") ? 0 : scroll.getScrollY();
-        accent = ACCENTS[Store.get(this).getInt("accent", 0)];
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != 1 || result != RESULT_OK || data == null) return;
+        ArrayList<String> heard = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        if (heard == null || heard.isEmpty()) return;
+        String query = Store.route(this, heard.get(0));
+        TizenTube.open(this, query == null ? heard.get(0) : query);
+    }
 
+    // ===================== Khung màn hình =====================
+
+    /** Vẽ lại toàn bộ; focusTag giữ con trỏ remote ở đúng nút vừa bấm. */
+    private void render(String focusTag) {
+        if (tab != 3 && tab != 5) unlocked = false;
+        int y = scroll == null || focusTag.startsWith("tab") ? 0 : scroll.getScrollY();
+        accent = ACCENTS[Store.number(this, "accent")];
         boolean below = Store.number(this, "navside") == 1;
+
         LinearLayout root = below ? column() : row();
         root.setBackground(wallpaper());
 
         scroll = new ScrollView(this);
         scroll.setVerticalFadingEdgeEnabled(true);
-        scroll.setFadingEdgeLength(dp(28));
+        scroll.setFadingEdgeLength(dp(24));
         LinearLayout page = column();
-        page.setPadding(dp(below ? 48 : 24), dp(24), dp(below ? 48 : 36), dp(24));
+        page.setPadding(dp(below ? 40 : 32), dp(28), dp(48), dp(40));
         page.setClipChildren(false);
         page.setClipToPadding(false);
         page.addView(header());
-        if (tab == 0) home(page);
+        if (locked()) pinPrompt(page);
+        else if (tab == 0) home(page);
         else if (tab == 1) favorites(page);
         else if (tab == 2) history(page);
         else if (tab == 3) words(page);
@@ -176,17 +195,18 @@ public class MainActivity extends Activity {
         else help(page);
         scroll.addView(page);
 
-        bar = tabBar(below);
-        LinearLayout.LayoutParams dock = new LinearLayout.LayoutParams(-2, -2);
+        nav = tabBar(below);
         if (below) {
             root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+            LinearLayout.LayoutParams dock = new LinearLayout.LayoutParams(-2, -2);
             dock.gravity = Gravity.CENTER_HORIZONTAL;
-            dock.setMargins(0, dp(6), 0, dp(16));
-            root.addView(bar, dock);
+            dock.setMargins(0, dp(6), 0, dp(18));
+            root.addView(nav, dock);
         } else {
+            LinearLayout.LayoutParams dock = new LinearLayout.LayoutParams(-2, -2);
             dock.gravity = Gravity.CENTER_VERTICAL;
-            dock.setMargins(dp(20), dp(12), 0, dp(12));
-            root.addView(bar, dock);
+            dock.setMargins(dp(20), dp(16), 0, dp(16));
+            root.addView(nav, dock);
             root.addView(scroll, new LinearLayout.LayoutParams(0, -1, 1));
         }
         setContentView(root);
@@ -201,69 +221,72 @@ public class MainActivity extends Activity {
     private View header() {
         LinearLayout line = row();
         line.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.ic_launcher);
-        line.addView(logo, new LinearLayout.LayoutParams(dp(34), dp(34)));
-        TextView title = text(tab == 0 ? "Tizen Voice" : TABS[tab], 24, Color.WHITE, true);
-        title.setPadding(dp(12), 0, 0, 0);
-        line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+
+        LinearLayout titles = column();
+        if (!Store.get(this).getBoolean("nogreet", false)) {
+            titles.addView(text(greeting(Store.get(this).getString("name", "").trim()), 13, MUTED, false));
+        }
+        titles.addView(text(tab == 0 ? "Tizen Voice" : TABS[tab], 30, Color.WHITE, true), top(2));
+        line.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
+
         if (!Store.get(this).getBoolean("noclock", false)) {
             TextClock clock = new TextClock(this);
             clock.setFormat12Hour("HH:mm");
             clock.setFormat24Hour("HH:mm");
-            clock.setTextSize(20);
+            clock.setTextSize(24);
             clock.setTextColor(Color.WHITE);
-            clock.setPadding(0, 0, dp(14), 0);
+            clock.setTypeface(Typeface.DEFAULT_BOLD);
             line.addView(clock);
         }
         TextView chip = text("v" + version(), 12, Color.WHITE, false);
         chip.setPadding(dp(12), dp(5), dp(12), dp(5));
-        chip.setBackground(shape(0x1FFFFFFF, 0x40FFFFFF, 1));
-        line.addView(chip);
+        chip.setBackground(rounded(0x26FFFFFF, 0x59FFFFFF, 1, 20));
+        line.addView(chip, wrap(16));
         return line;
     }
 
-    /** Thanh tab nổi: dọc ở bên trái hoặc ngang ở dưới. */
+    private String greeting(String who) {
+        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        String part = hour < 11 ? "Chào buổi sáng" : hour < 18 ? "Chào buổi chiều" : "Chào buổi tối";
+        return who.isEmpty() ? part : part + ", " + who;
+    }
+
     private LinearLayout tabBar(boolean below) {
         boolean labels = !Store.get(this).getBoolean("nolabels", false);
-        LinearLayout nav = below ? row() : column();
-        nav.setPadding(dp(8), dp(8), dp(8), dp(8));
-        nav.setBackground(glass(0x24FFFFFF, 0x59FFFFFF, 1, 32));
-        nav.setElevation(dp(8));
-        nav.setClipChildren(false);
-        nav.setClipToPadding(false);
+        LinearLayout bar = below ? row() : column();
+        bar.setPadding(dp(8), dp(8), dp(8), dp(8));
+        bar.setBackground(surface(30));
+        bar.setElevation(dp(10));
+        bar.setClipChildren(false);
+        bar.setClipToPadding(false);
         for (int i = 0; i < TABS.length; i++) {
             int index = i;
-            TextView item = text(labels ? TABS[i] : "", below ? 11 : 14, Color.WHITE, i == tab);
+            boolean active = i == tab;
+            TextView item = text(labels ? TABS[i] : "", below ? 11 : 15, Color.WHITE, active);
             item.setContentDescription(TABS[i]);
-            if (below) {
-                item.setGravity(Gravity.CENTER);
-                item.setPadding(dp(6), dp(7), dp(6), dp(6));
-                icon(item, ICONS[i], 22, 1);
-            } else {
-                item.setGravity(Gravity.CENTER_VERTICAL);
-                item.setPadding(dp(14), dp(10), dp(14), dp(10));
-                icon(item, ICONS[i], 20, 0);
-                if (!labels) item.setCompoundDrawablePadding(0);
-            }
-            button(item, "tab" + i, i == tab ? accent : SIDE, () -> {
+            item.setGravity(below ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+            item.setPadding(dp(below ? 6 : 16), dp(below ? 8 : 12), dp(below ? 6 : 20), dp(below ? 8 : 12));
+            icon(item, ICONS[i], 22, below ? 1 : 0);
+            Drawable normal = active ? rounded(alpha(accent, 0xE0), 0, 0, 18) : rounded(0, 0, 0, 18);
+            button(item, "tab" + i, normal, 18, () -> {
                 tab = index;
                 render("tab" + index);
             });
-            int width = below ? dp(labels ? 84 : 60) : dp(labels ? 156 : 48);
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(width, -2);
-            if (below) p.leftMargin = dp(i == 0 ? 0 : 3);
-            else p.topMargin = dp(i == 0 ? 0 : 4);
-            nav.addView(item, p);
+            LinearLayout.LayoutParams p = below
+                    ? new LinearLayout.LayoutParams(dp(labels ? 88 : 64), -2)
+                    : new LinearLayout.LayoutParams(dp(labels ? 184 : 60), -2);
+            if (below) p.leftMargin = dp(i == 0 ? 0 : 4);
+            else p.topMargin = dp(i == 0 ? 0 : 6);
+            bar.addView(item, p);
         }
-        return nav;
+        return bar;
     }
 
-    /** Nền tối có các mảng màu loang để lớp kính nổi lên. */
+    /** Nền có các mảng màu loang, hoặc nền đen OLED theo lựa chọn. */
     private Drawable wallpaper() {
         int width = getResources().getDisplayMetrics().widthPixels;
         int wall = Store.number(this, "wall");
-        int hourNow = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        int hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         if (Store.get(this).getBoolean("autoNight", false) && (hourNow >= 21 || hourNow < 6)) wall = 3;
         if (wall == 3) return new ColorDrawable(Color.BLACK);
         int[] base = wall == 1 ? new int[] {0xFF2B1530, 0xFF3A1C1C}
@@ -286,162 +309,136 @@ public class MainActivity extends Activity {
         return d;
     }
 
-    private int alpha(int color, int value) {
-        return (color & 0x00FFFFFF) | (value << 24);
-    }
-
-    /** Giả hiệu ứng kính: nền trong, sáng ở mép trên, viền mảnh. */
-    private GradientDrawable glass(int fill, int stroke, int width, int radius) {
-        int style = Store.number(this, "style");
-        if (style == 1) {
-            // Phẳng: màu đặc, chỉ giữ viền khi đang được chọn.
-            int solid = fill == 0x1CFFFFFF || fill == 0x24FFFFFF ? CARD : fill | 0xFF000000;
-            if (fill == 0x45FFFFFF) solid = 0xFF45506A;
-            return shape(solid, stroke == Color.WHITE ? stroke : 0, stroke == Color.WHITE ? width : 0, radius);
-        }
-        if (style == 2 && (fill == 0x1CFFFFFF || fill == 0x24FFFFFF)) {
-            return shape(0, stroke == Color.WHITE ? stroke : 0x80FFFFFF, width, radius);
-        }
-        int a = Color.alpha(fill);
-        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] {alpha(fill, Math.min(255, a + 0x1C)), fill, alpha(fill, a * 3 / 4)});
-        d.setCornerRadius(corner(radius));
-        d.setStroke(dp(width), stroke);
-        return d;
-    }
+    // ===================== Trang chủ =====================
 
     private void home(LinearLayout page) {
         boolean on = serviceEnabled();
         boolean installed = tubeInstalled();
         boolean paused = Store.paused(this);
-        if (!Store.get(this).getBoolean("nogreet", false)) {
-            String who = Store.get(this).getString("name", "").trim();
-            int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
-            String part = hour < 11 ? "buổi sáng" : hour < 18 ? "buổi chiều" : "buổi tối";
-            page.addView(text("Chào " + (who.isEmpty() ? "bạn" : who) + ", chúc " + part + " vui vẻ",
-                    15, MUTED, false), top(0));
-        }
         long left = Store.get(this).getLong("pauseUntil", 0) - System.currentTimeMillis();
-        if (paused && left > 0) {
-            page.addView(text("Tạm dừng còn " + (left / 60000 + 1) + " phút", 13, MUTED, false), top(4));
-        }
-        String state = !on ? "Cần bật trợ năng" : !installed ? "Chưa cài TizenTube"
-                : paused ? "Đang tạm dừng" : "Sẵn sàng. Nhấn nút mic và nói.";
-
         boolean ready = on && installed && !paused;
-        LinearLayout hero = row();
-        hero.setGravity(Gravity.CENTER_VERTICAL);
-        hero.setPadding(dp(22), dp(20), dp(22), dp(20));
-        GradientDrawable glow = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[] {alpha(accent, 0xD0), 0x1CFFFFFF});
-        glow.setCornerRadius(corner(28));
-        glow.setStroke(dp(1), 0x59FFFFFF);
-        hero.setBackground(glow);
-        ImageView mic = new ImageView(this);
-        mic.setImageResource(ready ? R.drawable.ic_mic : R.drawable.ic_pause);
-        mic.setPadding(dp(13), dp(13), dp(13), dp(13));
-        mic.setBackground(shape(0x33FFFFFF, 0, 0));
-        hero.addView(mic, new LinearLayout.LayoutParams(dp(56), dp(56)));
-        LinearLayout words = column();
-        words.setPadding(dp(16), 0, 0, 0);
-        words.addView(text(state, 21, Color.WHITE, true));
-        words.addView(text("Trợ năng: " + (on ? "Đang bật" : "Đang tắt") + "   •   TizenTube: "
-                + (installed ? "Đã cài" : "Chưa cài"), 13, Color.WHITE, false), top(4));
-        words.addView(text("Đã chuyển " + Store.get(this).getInt("count", 0) + " lệnh · hôm nay " + Store.todayCount(this),
-                13, Color.WHITE, false), top(2));
-        hero.addView(words);
-        page.addView(hero, top(14));
+        String state = !on ? "Cần bật trợ năng"
+                : !installed ? "Chưa cài TizenTube"
+                : paused ? (left > 0 ? "Tạm dừng, còn " + (left / 60000 + 1) + " phút" : "Đang tạm dừng")
+                : "Sẵn sàng. Nhấn nút mic và nói.";
+
+        if (!hidden("hideHero")) {
+            LinearLayout hero = column();
+            hero.setPadding(dp(26), dp(24), dp(26), dp(24));
+            GradientDrawable glow = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[] {alpha(accent, ready ? 0xD0 : 0x80), 0x33FFFFFF});
+            glow.setCornerRadius(corner(28));
+            glow.setStroke(dp(1), 0x59FFFFFF);
+            hero.setBackground(glow);
+            hero.addView(text(state, 24, Color.WHITE, true));
+            hero.addView(text("Đã chuyển " + Store.get(this).getInt("count", 0) + " lệnh · hôm nay "
+                    + Store.todayCount(this), 14, Color.WHITE, false), top(8));
+            hero.addView(text("Trợ năng " + (on ? "đang bật" : "đang tắt") + "  •  TizenTube "
+                    + (installed ? "đã cài" : "chưa cài"), 13, 0xCCFFFFFF, false), top(4));
+            page.addView(hero, top(4));
+        }
 
         if (!on) {
-            page.addView(nav("a11y", "Bật trợ năng cho Tizen Voice",
-                    "Cần làm một lần để đọc được câu bạn nói", "Mở", this::openAccessibility), top(12));
+            page.addView(item("a11y", "Bật trợ năng cho Tizen Voice",
+                    "Cần làm một lần để đọc được câu bạn nói", pill("Mở", accent), this::openAccessibility), top(14));
         }
+
         LinearLayout tiles = row();
         tiles.setClipChildren(false);
-        tiles.addView(tile("speak", R.drawable.ic_mic, "Nói để tìm", this::speak), share(0));
-        tiles.addView(tile("open", R.drawable.ic_play, "Mở TizenTube",
-                () -> TizenTube.open(this, "")), share(10));
+        tiles.addView(tile("speak", R.drawable.ic_mic, "Nói để tìm", "Dùng micro của TV", this::speak), share(0));
+        tiles.addView(tile("open", R.drawable.ic_play, "Mở TizenTube", "Vào trang chính",
+                () -> TizenTube.open(this, "")), share(14));
         tiles.addView(tile("pause", paused ? R.drawable.ic_play : R.drawable.ic_pause,
-                paused ? "Tiếp tục" : "Tạm dừng", () -> pause(paused ? 0 : -1)), share(10));
-        page.addView(tiles, top(12));
+                paused ? "Tiếp tục" : "Tạm dừng", paused ? "Bật lại điều hướng" : "Tắt điều hướng",
+                () -> pause(paused ? 0 : -1)), share(14));
+        page.addView(tiles, top(18));
+
         String last = Store.get(this).getString("lastQuery", "");
         if (!last.isEmpty()) {
-            page.addView(nav("replay", "Lặp lại lần cuối", "Tìm lại: " + last, "Mở",
-                    () -> TizenTube.open(this, last)), top(10));
+            page.addView(item("replay", "Lặp lại lần cuối", "Tìm lại: " + last, pill("Mở", accent),
+                    () -> TizenTube.open(this, last)), top(12));
         }
 
         if (!hidden("hideTimers")) {
-        LinearLayout timers = row();
-        timers.setClipChildren(false);
-        timers.addView(tile("t30", R.drawable.ic_pause, "Dừng 30 phút", () -> pause(30)), share(0));
-        timers.addView(tile("t60", R.drawable.ic_pause, "Dừng 1 giờ", () -> pause(60)), share(10));
-        page.addView(timers, top(10));
+            page.addView(section("Tạm dừng nhanh"), top(26));
+            LinearLayout timers = row();
+            timers.setClipChildren(false);
+            timers.addView(tile("t30", R.drawable.ic_pause, "30 phút", "Tạm dừng ngắn", () -> pause(30)), share(0));
+            timers.addView(tile("t60", R.drawable.ic_pause, "1 giờ", "Tạm dừng dài hơn", () -> pause(60)), share(14));
+            page.addView(timers, top(12));
         }
+        input(page, "minutes", "Tạm dừng bao nhiêu phút, ví dụ 45", "", "Dừng", value -> {
+            try {
+                int n = Integer.parseInt(value);
+                if (n > 0) pause(n);
+                else Toast.makeText(this, "Nhập số phút lớn hơn 0", Toast.LENGTH_SHORT).show();
+            } catch (NumberFormatException e) {
+                Toast.makeText(this, "Nhập số phút, ví dụ 45", Toast.LENGTH_SHORT).show();
+            }
+        });
 
         if (!hidden("hideQuick")) {
-        page.addView(section("Gợi ý nhanh"), top(18));
-        LinearLayout chips = null;
-        int count = 0;
-        for (String raw : Store.quick(this).split(",")) {
-            String word = raw.trim();
-            if (word.isEmpty()) continue;
-            if (count % 3 == 0) {
-                chips = row();
-                chips.setClipChildren(false);
-                page.addView(chips, top(8));
+            page.addView(section("Gợi ý nhanh"), top(26));
+            LinearLayout chips = null;
+            int count = 0;
+            for (String raw : Store.quick(this).split(",")) {
+                String word = raw.trim();
+                if (word.isEmpty()) continue;
+                if (count % 3 == 0) {
+                    chips = row();
+                    chips.setClipChildren(false);
+                    page.addView(chips, top(12));
+                }
+                chips.addView(tile("q" + count, R.drawable.ic_play, word, "Tìm trên TizenTube",
+                        () -> TizenTube.open(this, word)), share(count % 3 == 0 ? 0 : 14));
+                count++;
             }
-            chips.addView(tile("q" + count, R.drawable.ic_play, word, () -> TizenTube.open(this, word)),
-                    share(count % 3 == 0 ? 0 : 10));
-            count++;
         }
 
-        }
         if (!hidden("hideSearch")) {
-        page.addView(section("Tìm nhanh"), top(18));
-        input(page, "search", "Nhập từ cần tìm trên TizenTube", "", "Tìm", value -> {
-            if (!value.isEmpty()) TizenTube.open(this, value);
-        });
+            page.addView(section("Tìm nhanh"), top(26));
+            input(page, "search", "Nhập từ cần tìm trên TizenTube", "", "Tìm", value -> {
+                if (!value.isEmpty()) TizenTube.open(this, value);
+            });
         }
     }
 
+    // ===================== Yêu thích, lịch sử =====================
+
     private void favorites(LinearLayout page) {
-        page.addView(section("Thêm mục yêu thích"), top(14));
-        input(page, "fav", "ví dụ: nhạc bolero", "", "Thêm", value -> {
+        page.addView(section("Thêm yêu thích"), top(6));
+        input(page, "fav", "Ví dụ: nhạc bolero", "", "Thêm", value -> {
             Store.addFavorite(this, value);
             render("fav");
         });
         String[] items = Store.favorites(this);
         if (items.length == 0) {
-            page.addView(text("Chưa có mục nào.", 15, MUTED, false), top(14));
+            page.addView(emptyState("Chưa có mục nào. Thêm từ khoá ở trên, hoặc nhấn giữ một dòng trong Lịch sử."),
+                    top(24));
         }
         for (int i = 0; i < items.length; i++) {
             String query = items[i];
             LinearLayout line = row();
-            line.setClipChildren(false);
             line.setGravity(Gravity.CENTER_VERTICAL);
-            line.addView(nav("f" + i, query, "Mở trên TizenTube", "Mở",
-                    () -> TizenTube.open(this, query)), new LinearLayout.LayoutParams(0, -2, 1));
-            TextView remove = text("Xóa", 14, Color.WHITE, true);
-            remove.setPadding(dp(18), dp(14), dp(18), dp(14));
-            button(remove, "x" + i, CARD, () -> {
+            line.addView(item("f" + i, query, "Mở trên TizenTube", null, () -> TizenTube.open(this, query)),
+                    new LinearLayout.LayoutParams(0, -2, 1));
+            TextView remove = text("Xoá", 14, Color.WHITE, true);
+            remove.setPadding(dp(18), dp(12), dp(18), dp(12));
+            button(remove, "x" + i, rounded(0x40FF9E96, 0, 0, 16), 16, () -> {
                 Store.removeFavorite(this, query);
                 render("tab1");
             });
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
-            p.leftMargin = dp(10);
-            line.addView(remove, p);
-            page.addView(line, top(8));
+            line.addView(remove, wrap(12));
+            page.addView(line, top(12));
         }
     }
 
     private void history(LinearLayout page) {
         String raw = Store.get(this).getString("history", "");
         if (raw.isEmpty()) {
-            page.addView(text("Chưa có lệnh nào.", 15, MUTED, false), top(14));
+            page.addView(emptyState("Chưa có lệnh nào. Bật trợ năng rồi nhấn nút micro trên remote."), top(24));
             return;
         }
-        page.addView(text("Chọn một dòng để mở lại. Nhấn giữ OK để thêm vào Yêu thích.", 13, MUTED, false),
-                top(6));
         String[] items = raw.split("\n");
         Map<String, Integer> counts = new HashMap<>();
         for (String item : items) {
@@ -451,133 +448,609 @@ public class MainActivity extends Activity {
         List<String> popular = new ArrayList<>(counts.keySet());
         popular.sort((x, z) -> counts.get(z) - counts.get(x));
         if (!popular.isEmpty()) {
-            page.addView(section("Tìm nhiều nhất"), top(14));
+            page.addView(section("Tìm nhiều nhất"), top(6));
             for (int i = 0; i < Math.min(3, popular.size()); i++) {
                 String query = popular.get(i);
-                page.addView(nav("p" + i, query, counts.get(query) + " lần", "Mở",
-                        () -> TizenTube.open(this, query)), top(8));
+                page.addView(item("p" + i, query, counts.get(query) + " lần", pill("Mở", accent),
+                        () -> TizenTube.open(this, query)), top(10));
             }
-            page.addView(section("Gần đây"), top(16));
         }
+        page.addView(section("Gần đây"), top(22));
+        page.addView(text("Chọn một dòng để mở lại. Nhấn giữ để thêm vào Yêu thích.", 13, MUTED, false), top(6));
         for (int i = 0; i < items.length; i++) {
             String[] p = items[i].split("\t");
             if (p.length < 3) continue;
-            boolean canReplay = p.length > 3;
-            String tag = "h" + i;
-            View item = nav(tag, p[1], p[0] + "  •  " + p[2], canReplay ? "Mở lại" : "—", () -> {
-                if (canReplay) TizenTube.open(this, p[3].trim());
-            });
-            if (canReplay && !p[3].trim().isEmpty()) {
-                item.setOnLongClickListener(v -> {
-                    Store.addFavorite(this, p[3]);
+            boolean canReplay = p.length > 3 && !p[3].trim().isEmpty();
+            String query = canReplay ? p[3].trim() : "";
+            View row = item("h" + i, p[1], p[0] + "  •  " + p[2],
+                    canReplay ? pill("Mở lại", accent) : null,
+                    () -> {
+                        if (canReplay) TizenTube.open(this, query);
+                    });
+            if (canReplay) {
+                row.setOnLongClickListener(v -> {
+                    Store.addFavorite(this, query);
                     Toast.makeText(this, "Đã thêm vào Yêu thích", Toast.LENGTH_SHORT).show();
                     return true;
                 });
             }
-            page.addView(item, top(8));
+            page.addView(row, top(10));
         }
-        page.addView(nav("clear", "Xóa toàn bộ lịch sử", "Không thể hoàn tác", "Xóa", () -> {
+        page.addView(item("clear", "Xoá toàn bộ lịch sử", "Không thể hoàn tác", pill("Xoá", RED), () -> {
             Store.get(this).edit().remove("history").remove("seen").apply();
             render("tab2");
-        }), top(16));
+        }), top(24));
     }
+
+    // ===================== Từ khoá =====================
 
     private void words(LinearLayout page) {
-        page.addView(section("Luôn chuyển sang TizenTube (cách nhau bằng dấu phẩy)"), top(14));
-        input(page, "extra", "ví dụ: thiếu nhi, bóng đá", Store.extra(this), "Lưu",
-                value -> save("extra", value));
-        page.addView(section("Luôn để Assistant xử lý (cách nhau bằng dấu phẩy)"), top(16));
-        input(page, "keep", "ví dụ: đèn, spotify", Store.keep(this), "Lưu",
-                value -> save("keep", value));
-        page.addView(section("Lệnh tắt: câu nói = từ tìm (cách nhau bằng dấu ;)"), top(16));
+        page.addView(section("Luôn chuyển sang TizenTube (cách nhau bằng dấu phẩy)"), top(6));
+        input(page, "extra", "ví dụ: thiếu nhi, bóng đá", Store.extra(this), "Lưu", value -> save("extra", value));
+
+        page.addView(section("Luôn để Assistant xử lý (cách nhau bằng dấu phẩy)"), top(22));
+        input(page, "keep", "ví dụ: đèn, spotify", Store.keep(this), "Lưu", value -> save("keep", value));
+
+        page.addView(section("Lệnh tắt: câu nói = từ tìm (cách nhau bằng dấu ;)"), top(22));
         input(page, "shortcuts", "ví dụ: giờ ngủ = nhạc ru ngủ", Store.shortcuts(this), "Lưu",
                 value -> save("shortcuts", value));
-        page.addView(section("Sửa từ nhận sai (sai = đúng, cách nhau bằng dấu ;)"), top(16));
+
+        page.addView(section("Sửa từ nhận sai (sai = đúng, cách nhau bằng dấu ;)"), top(22));
         input(page, "fixes", "ví dụ: nhạc chẻ = nhạc trẻ; sơn thùng = sơn tùng", Store.fixes(this), "Lưu",
                 value -> save("fixes", value));
-        page.addView(section("Chặn từ (không cho tìm, hợp cho trẻ em)"), top(16));
-        input(page, "blocked", "ví dụ: kinh dị, ma", Store.blocked(this), "Lưu",
-                value -> save("blocked", value));
-        page.addView(section("Gợi ý nhanh ở Trang chủ (cách nhau bằng dấu phẩy)"), top(16));
-        input(page, "quick", "ví dụ: Nhạc trẻ, Hoạt hình", Store.quick(this), "Lưu",
-                value -> save("quick", value));
-        page.addView(section("Thử một câu (không mở TizenTube)"), top(16));
+
+        page.addView(section("Chặn từ (không cho tìm, hợp cho trẻ em)"), top(22));
+        input(page, "blocked", "ví dụ: kinh dị, ma", Store.blocked(this), "Lưu", value -> save("blocked", value));
+
+        page.addView(section("Gợi ý nhanh ở Trang chủ (cách nhau bằng dấu phẩy)"), top(22));
+        input(page, "quick", "ví dụ: Nhạc trẻ, Hoạt hình", Store.quick(this), "Lưu", value -> save("quick", value));
+
+        page.addView(section("Thử một câu (không mở TizenTube)"), top(22));
         input(page, "try", "ví dụ: mở nhạc trẻ trên youtube", "", "Thử", value -> {
             String q = Store.route(this, value);
-            testResult = value.isEmpty() ? "" : "\"" + value + "\" → " + (q == null
-                    ? "Assistant xử lý" : q.isEmpty() ? "Mở TizenTube" : "Tìm: " + q);
+            testResult = value.isEmpty() ? "" : "\"" + value + "\"  →  "
+                    + (q == null ? "Assistant xử lý" : q.isEmpty() ? "Mở TizenTube" : "Tìm: " + q);
             render("try");
         });
-        if (!testResult.isEmpty()) page.addView(text(testResult, 15, GREEN, true), top(8));
+        if (!testResult.isEmpty()) {
+            page.addView(card(null, testResult), top(12));
+        }
     }
 
-    private void settings(LinearLayout page) {
-        boolean expanded = Store.expanded(this);
-        page.addView(nav("mode", "Chế độ nhận diện",
-                expanded ? "Câu có \"video\", \"nhạc\", \"xem\", \"nghe\"" : "Chỉ khi nói \"YouTube\"",
-                expanded ? "Mở rộng" : "Chính xác", () -> flip("expanded", expanded, "mode")), top(14));
-        int wait = Store.debounce(this);
-        page.addView(nav("wait", "Tốc độ gửi lệnh", "Chọn chậm hơn nếu câu bị cắt giữa chừng",
-                wait + " ms", () -> cycle("wait", wait, "wait", 300, 500, 700, 1000, 1500)), top(10));
-        page.addView(toggle("close", "Đóng bảng Assistant", "Tắt để mở TizenTube ngay, nhanh hơn một chút",
-                Store.close(this)), top(10));
-        page.addView(toggle("beep", "Âm báo khi nhận lệnh", "Kêu một tiếng ngắn", Store.beep(this)), top(10));
-        page.addView(toggle("intercept", "Chặn YouTube gốc",
-                "Assistant tự mở YouTube thì chuyển sang TizenTube", Store.intercept(this)), top(10));
-        boolean resend = Store.resend(this);
-        page.addView(toggle("resend", "Gửi lại khi mở nguội",
-                "Gửi lại lệnh tìm khi TizenTube vừa khởi động", resend), top(10));
-        if (resend) {
-            int delay = Store.resendDelay(this);
-            page.addView(nav("resendDelay", "Độ trễ gửi lại", "Thời gian chờ TizenTube nạp trang",
-                    (delay / 1000.0) + " giây",
-                    () -> cycle("resendDelay", delay, "resendDelay", 2500, 4000, 6000)), top(10));
+    // ===================== Giao diện =====================
+
+    private void look(LinearLayout page) {
+        page.addView(preview(), top(4));
+
+        page.addView(section("Màu nhấn"), top(24));
+        LinearLayout swatches = row();
+        swatches.setClipChildren(false);
+        int current = Store.number(this, "accent");
+        for (int i = 0; i < ACCENTS.length; i++) {
+            int index = i;
+            View dot = new View(this);
+            GradientDrawable circle = new GradientDrawable();
+            circle.setShape(GradientDrawable.OVAL);
+            circle.setColor(ACCENTS[i]);
+            dot.setBackground(circle);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(44), dp(44));
+            p.rightMargin = dp(14);
+            swatches.addView(dot, p);
+            dot.setFocusable(true);
+            dot.setClickable(true);
+            dot.setTag("sw" + i);
+            dot.setContentDescription(ACCENT_NAMES[i]);
+            dot.setOnClickListener(v -> {
+                Store.get(this).edit().putInt("accent", index).apply();
+                render("sw" + index);
+            });
+            dot.setOnFocusChangeListener((v, focused) -> {
+                v.animate().scaleX(focused ? 1.2f : 1f).scaleY(focused ? 1.2f : 1f).setDuration(120).start();
+            });
+            if (i == current) dot.setAlpha(1f); else dot.setAlpha(0.7f);
         }
-        page.addView(toggle("toast", "Hiện chữ đã nghe", "Hiện \"Bạn nói: …\" trên màn hình",
-                Store.toast(this)), top(10));
-        page.addView(section("Cập nhật"), top(16));
-        page.addView(text(updateText.isEmpty() ? "Đang dùng bản " + version() + ". Lấy bản mới từ GitHub Releases."
-                : updateText, 13, MUTED, false), top(6));
-        if (updateReady) {
-            page.addView(nav("install", "Cài bản mới", updateName, "Cài", this::install), top(8));
-        } else if (downloadId == -1 && !updateUrl.isEmpty()) {
-            page.addView(nav("download", "Tải bản mới", updateName, "Tải", this::download), top(8));
-        } else if (downloadId == -1) {
-            page.addView(nav("check", "Kiểm tra cập nhật", "Tìm bản mới trên GitHub", "Kiểm tra",
-                    this::checkUpdate), top(8));
-        }
-        page.addView(section("Tên và lời chào"), top(16));
-        input(page, "name", "Tên của bạn", Store.get(this).getString("name", ""), "Lưu",
-                value -> save("name", value));
-        option(page, "nogreet", "Lời chào", "Hiện lời chào theo buổi ở Trang chủ");
-        page.addView(section("Trang chủ"), top(16));
-        option(page, "hideTimers", "Nút hẹn giờ", "Ẩn nút Dừng 30 phút và 1 giờ");
-        option(page, "hideQuick", "Gợi ý nhanh", "Ẩn các nút gợi ý ở Trang chủ");
-        option(page, "hideSearch", "Ô tìm nhanh", "Ẩn ô tìm nhanh ở Trang chủ");
-        page.addView(section("Tự động"), top(16));
-        choice(page, "quiet", "Giờ yên tĩnh", "Tự tạm dừng trong khoảng giờ này", QUIET);
-        boolean night = Store.get(this).getBoolean("autoNight", false);
-        page.addView(nav("autoNight", "Nền tối ban đêm", "Tự dùng nền đen OLED từ 21h đến 6h",
-                night ? "BẬT" : "TẮT", () -> flip("autoNight", night, "autoNight")), top(10));
-        page.addView(section("Sao lưu"), top(16));
-        page.addView(nav("backup", "Sao lưu cài đặt", "Tạo mã để khôi phục sau hoặc trên máy khác", "Tạo", () -> {
-            backupCode = makeBackup();
-            render("backup");
-        }), top(8));
-        if (!backupCode.isEmpty()) page.addView(info("Mã sao lưu (chép lại)", backupCode), top(8));
-        input(page, "restore", "Dán mã sao lưu để khôi phục", "", "Khôi phục", this::restore);
-        page.addView(nav("reset", "Khôi phục cài đặt gốc", "Giữ lại Yêu thích, Lịch sử và Từ khoá", "Đặt lại",
+        page.addView(swatches, top(12));
+
+        page.addView(section("Kiểu và hình"), top(24));
+        choice(page, "style", "Kiểu thẻ", "Kính mờ, phẳng hoặc chỉ có viền", STYLES);
+        choice(page, "corner", "Độ bo góc", "Hình dạng thẻ và nút", CORNERS);
+        choice(page, "wall", "Hình nền", "Đen OLED dễ chịu ban đêm", WALLS);
+        choice(page, "navside", "Thanh điều hướng", "Bên trái hoặc bên dưới", NAVS);
+
+        page.addView(section("Chữ và khoảng cách"), top(24));
+        choice(page, "font", "Cỡ chữ", "Chọn Lớn nếu ngồi xa TV", FONTS);
+        choice(page, "scale", "Mật độ", "Khoảng cách và kích thước các nút", DENSITY);
+        page.addView(toggleRow("nolabels", "Ẩn tên trên thanh điều hướng", "Chỉ còn biểu tượng",
+                Store.get(this).getBoolean("nolabels", false)), top(10));
+        page.addView(toggleRow("nozoom", "Tắt hiệu ứng phóng to", "Nút đang chọn không nhô lên",
+                Store.get(this).getBoolean("nozoom", false)), top(10));
+
+        page.addView(section("Trang chủ"), top(24));
+        page.addView(toggleRow("noclock", "Ẩn đồng hồ", "Không hiện giờ ở góc trên",
+                Store.get(this).getBoolean("noclock", false)), top(10));
+        page.addView(toggleRow("hideHero", "Ẩn thẻ trạng thái", "Bỏ thẻ lớn ở đầu Trang chủ",
+                Store.get(this).getBoolean("hideHero", false)), top(10));
+        page.addView(nav("reset", "Khôi phục giao diện gốc", "Đặt lại màu, hình nền, kiểu và cỡ chữ", "Đặt lại",
                 () -> {
                     SharedPreferences.Editor editor = Store.get(this).edit();
-                    for (String key : new String[] {"expanded", "wait", "intercept", "resend",
-                            "resendDelay", "toast", "close", "beep", "paused", "pauseUntil", "accent",
-                            "style", "wall", "corner", "font", "navside", "nolabels", "nozoom", "noclock"}) {
+                    for (String key : new String[] {"accent", "style", "wall", "corner", "font", "navside",
+                            "scale", "nolabels", "nozoom", "noclock", "hideHero"}) {
                         editor.remove(key);
                     }
                     editor.apply();
                     render("reset");
-                }), top(16));
+                }), top(24));
     }
+
+    /** Xem trước kiểu thẻ, màu nhấn và hình nền hiện tại. */
+    private View preview() {
+        LinearLayout box = column();
+        box.setPadding(dp(24), dp(22), dp(24), dp(22));
+        box.setBackground(surface(24));
+        box.addView(text("Xem trước", 13, MUTED, true));
+        LinearLayout sample = row();
+        sample.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout texts = column();
+        texts.addView(text("Tìm nhạc trẻ", 18, Color.WHITE, true));
+        texts.addView(text("Mở trên TizenTube", 13, MUTED, false), top(2));
+        sample.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+        sample.addView(pill("Mở", accent), wrap(12));
+        box.addView(sample, top(12));
+        return box;
+    }
+
+    private void choice(LinearLayout page, String key, String title, String sub, String[] names) {
+        int now = Store.number(this, key);
+        page.addView(item(key, title, sub, pill(names[now], accent), () -> {
+            Store.get(this).edit().putInt(key, (now + 1) % names.length).apply();
+            render(key);
+        }), top(10));
+    }
+
+    // ===================== Cài đặt =====================
+
+    private void settings(LinearLayout page) {
+        page.addView(section("Tên và lời chào"), top(6));
+        input(page, "name", "Tên của bạn", Store.get(this).getString("name", ""), "Lưu",
+                value -> save("name", value));
+        page.addView(toggleRow("nogreet", "Ẩn lời chào", "Không hiện lời chào theo buổi",
+                Store.get(this).getBoolean("nogreet", false)), top(10));
+
+        page.addView(section("Trang chủ"), top(22));
+        page.addView(toggleRow("hideTimers", "Ẩn nút tạm dừng", "Bỏ các nút 30 phút và 1 giờ",
+                Store.get(this).getBoolean("hideTimers", false)), top(10));
+        page.addView(toggleRow("hideQuick", "Ẩn gợi ý nhanh", "Bỏ các nút gợi ý",
+                Store.get(this).getBoolean("hideQuick", false)), top(10));
+        page.addView(toggleRow("hideSearch", "Ẩn ô tìm nhanh", "Bỏ ô nhập từ khoá",
+                Store.get(this).getBoolean("hideSearch", false)), top(10));
+
+        page.addView(section("Nhận diện giọng nói"), top(22));
+        page.addView(toggleRow("expanded", "Nhận diện rộng", "Câu có video, nhạc, xem, nghe cũng chuyển",
+                Store.get(this).getBoolean("expanded", true)), top(10));
+        page.addView(toggleRow("intercept", "Chặn YouTube gốc", "Assistant tự mở YouTube thì chuyển sang TizenTube",
+                Store.get(this).getBoolean("intercept", true)), top(10));
+        page.addView(toggleRow("close", "Đóng bảng Assistant", "Tắt để mở TizenTube nhanh hơn",
+                Store.get(this).getBoolean("close", true)), top(10));
+        int wait = Store.debounce(this);
+        page.addView(nav("wait", "Tốc độ gửi lệnh", "Chọn chậm hơn nếu câu bị cắt giữa chừng",
+                wait + " ms", () -> cycle("wait", wait, "wait", 300, 500, 700, 1000, 1500)), top(10));
+        page.addView(toggleRow("beep", "Âm báo khi nhận lệnh", "Kêu một tiếng ngắn",
+                Store.get(this).getBoolean("beep", false)), top(10));
+        page.addView(toggleRow("toast", "Hiện chữ đã nghe", "Hiện \"Bạn nói: …\" trên màn hình",
+                Store.get(this).getBoolean("toast", true)), top(10));
+        boolean resend = Store.resend(this);
+        page.addView(toggleRow("resend", "Gửi lại khi mở nguội", "Gửi lại lệnh tìm khi TizenTube vừa khởi động",
+                resend), top(10));
+        if (resend) {
+            int delay = Store.resendDelay(this);
+            page.addView(nav("resendDelay", "Độ trễ gửi lại", "Thời gian chờ TizenTube nạp trang",
+                    String.format(Locale.ROOT, "%.1f giây", delay / 1000.0),
+                    () -> cycle("resendDelay", delay, "resendDelay", 2500, 4000, 6000)), top(10));
+        }
+
+        page.addView(section("Tự động"), top(22));
+        choice(page, "quiet", "Giờ yên tĩnh", "Tự tạm dừng trong khoảng giờ này", QUIET);
+        page.addView(toggleRow("autoNight", "Nền tối ban đêm", "Dùng nền đen OLED từ 21h đến 6h",
+                Store.get(this).getBoolean("autoNight", false)), top(10));
+
+        page.addView(section("Khoá bằng mã PIN"), top(22));
+        boolean hasPin = !Store.get(this).getString("pin", "").isEmpty();
+        input(page, "pinset", hasPin ? "Đổi hoặc để trống để tắt mã PIN" : "Đặt mã PIN (để trống để tắt)",
+                "", "Lưu", value -> {
+                    Store.get(this).edit().putString("pin", value).apply();
+                    unlocked = false;
+                    Toast.makeText(this, value.isEmpty() ? "Đã tắt mã PIN" : "Đã đặt mã PIN",
+                            Toast.LENGTH_SHORT).show();
+                    render("pinset");
+                });
+
+        page.addView(section("Sao lưu"), top(22));
+        page.addView(nav("backup", "Sao lưu cài đặt", "Tạo mã để khôi phục sau hoặc trên máy khác", "Tạo", () -> {
+            backupCode = makeBackup();
+            render("backup");
+        }), top(10));
+        if (!backupCode.isEmpty()) page.addView(codeCard("Mã sao lưu", backupCode), top(10));
+        input(page, "restore", "Dán mã sao lưu để khôi phục", "", "Khôi phục", this::restore);
+
+        page.addView(section("Cập nhật"), top(22));
+        page.addView(card(null, updateText.isEmpty()
+                ? "Đang dùng bản " + version() + ". Lấy bản mới từ GitHub Releases."
+                : updateText), top(6));
+        if (updateReady) {
+            page.addView(nav("install", "Cài bản mới", updateName, "Cài", this::install), top(10));
+        } else if (downloadId == -1 && !updateUrl.isEmpty()) {
+            page.addView(nav("download", "Tải bản mới", updateName, "Tải", this::download), top(10));
+        } else if (downloadId == -1) {
+            page.addView(nav("check", "Kiểm tra cập nhật", "Tìm bản mới trên GitHub", "Kiểm tra",
+                    this::checkUpdate), top(10));
+        }
+
+        page.addView(section("Khác"), top(22));
+        page.addView(nav("reset", "Khôi phục cài đặt gốc", "Giữ lại Yêu thích, Lịch sử và Từ khoá", "Đặt lại",
+                () -> {
+                    SharedPreferences.Editor editor = Store.get(this).edit();
+                    for (String key : new String[] {"expanded", "wait", "intercept", "resend", "resendDelay",
+                            "toast", "close", "beep", "paused", "pauseUntil", "accent", "style", "wall", "corner",
+                            "font", "navside", "nolabels", "nozoom", "noclock", "scale", "quiet", "autoNight",
+                            "hideHero", "hideTimers", "hideQuick", "hideSearch", "nogreet"}) {
+                        editor.remove(key);
+                    }
+                    editor.apply();
+                    render("reset");
+                }), top(10));
+    }
+
+    // ===================== Trợ giúp =====================
+
+    private void help(LinearLayout page) {
+        page.addView(card("Cách dùng", "Nhấn nút mic trên remote và nói, ví dụ \"mở nhạc Sơn Tùng trên YouTube\". "
+                + "Hỏi giờ hoặc thời tiết thì Assistant trả lời như thường."), top(6));
+        page.addView(nav("a11y", "Cài đặt trợ năng", "Mở menu trợ năng của TV", "Mở", this::openAccessibility),
+                top(12));
+        page.addView(codeCard("Bật bằng ADB (nếu TV ẩn menu trợ năng)",
+                "adb shell settings put secure enabled_accessibility_services "
+                        + getPackageName() + "/" + getPackageName() + ".VoiceService\n"
+                        + "adb shell settings put secure accessibility_enabled 1"), top(12));
+        page.addView(card("Lần mở TizenTube gần nhất", Store.get(this).getString("lastOpen", "Chưa có")), top(12));
+        page.addView(codeCard("Chữ đọc được từ Assistant (dùng để sửa lỗi)",
+                Store.get(this).getString("seen", "Chưa đọc được chữ nào.")), top(12));
+    }
+
+    // ===================== Mã PIN =====================
+
+    private boolean locked() {
+        String pin = Store.get(this).getString("pin", "");
+        return !pin.isEmpty() && !unlocked && (tab == 3 || tab == 5);
+    }
+
+    private void pinPrompt(LinearLayout page) {
+        page.addView(card("Trang đã khoá", "Nhập mã PIN để mở trang này."), top(6));
+        input(page, "pin", "Nhập mã PIN", "", "Mở khoá", value -> {
+            if (value.equals(Store.get(this).getString("pin", ""))) {
+                unlocked = true;
+                render("tab" + tab);
+            } else {
+                Toast.makeText(this, "Mã PIN không đúng", Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    // ===================== Thành phần giao diện =====================
+
+    private void input(LinearLayout page, String tag, String hint, String value, String action,
+            Consumer<String> done) {
+        LinearLayout line = row();
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setClipChildren(false);
+        EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setInputType(InputType.TYPE_CLASS_TEXT);
+        field.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        field.setHint(hint);
+        field.setText(value);
+        field.setTextSize(15 * FONT_SCALE[Store.number(this, "font")]);
+        field.setTextColor(Color.WHITE);
+        field.setHintTextColor(0x99FFFFFF);
+        field.setPadding(dp(20), dp(14), dp(20), dp(14));
+        field.setBackground(surface(18));
+        field.setOnEditorActionListener((v, id, event) -> {
+            if (id != EditorInfo.IME_ACTION_DONE) return false;
+            done.accept(field.getText().toString().trim());
+            return true;
+        });
+        line.addView(field, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView ok = text(action, 15, Color.WHITE, true);
+        ok.setPadding(dp(24), dp(14), dp(24), dp(14));
+        button(ok, tag, rounded(alpha(accent, 0xE0), 0, 0, 18), 18,
+                () -> done.accept(field.getText().toString().trim()));
+        line.addView(ok, wrap(14));
+        page.addView(line, top(10));
+    }
+
+    /** Một hàng có tiêu đề, dòng mô tả và phần bên phải (công tắc, nhãn hoặc nút). */
+    private LinearLayout item(String tag, String title, String sub, View trailing, Runnable run) {
+        LinearLayout box = row();
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setMinimumHeight(dp(68));
+        box.setPadding(dp(22), dp(16), dp(22), dp(16));
+        LinearLayout texts = column();
+        texts.addView(text(title, 16, Color.WHITE, true));
+        if (sub != null && !sub.isEmpty()) texts.addView(text(sub, 13, MUTED, false), top(3));
+        box.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+        if (trailing != null) box.addView(trailing, wrap(16));
+        button(box, tag, surface(22), 22, run);
+        return box;
+    }
+
+    /** Nút nhìn như thẻ, có tiêu đề và mô tả, dùng ở các hàng lưới. */
+    private View tile(String tag, int image, String label, String sub, Runnable run) {
+        LinearLayout box = column();
+        box.setGravity(Gravity.START);
+        box.setPadding(dp(20), dp(20), dp(20), dp(20));
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(image);
+        icon.setColorFilter(Color.WHITE);
+        icon.setBackground(rounded(alpha(accent, 0xB0), 0, 0, 14));
+        icon.setPadding(dp(11), dp(11), dp(11), dp(11));
+        box.addView(icon, new LinearLayout.LayoutParams(dp(50), dp(50)));
+        box.addView(text(label, 15, Color.WHITE, true), top(16));
+        box.addView(text(sub, 12, MUTED, false), top(4));
+        button(box, tag, surface(24), 24, run);
+        return box;
+    }
+
+    private View toggleRow(String key, String title, String sub, boolean on) {
+        return item(key, title, sub, toggle(on), () -> flip(key, on, key));
+    }
+
+    /** Công tắc vẽ bằng hai khung: nền và núm tròn. */
+    private View toggle(boolean on) {
+        FrameLayout track = new FrameLayout(this);
+        track.setBackground(rounded(on ? alpha(accent, 0xE6) : 0x33FFFFFF, 0, 0, 16));
+        View knob = new View(this);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(Color.WHITE);
+        knob.setBackground(circle);
+        FrameLayout.LayoutParams kp = new FrameLayout.LayoutParams(dp(22), dp(22));
+        kp.gravity = (on ? Gravity.END : Gravity.START) | Gravity.CENTER_VERTICAL;
+        kp.setMargins(dp(3), 0, dp(3), 0);
+        track.addView(knob, kp);
+        track.setLayoutParams(new LinearLayout.LayoutParams(dp(54), dp(30)));
+        return track;
+    }
+
+    private TextView pill(String value, int color) {
+        TextView t = text(value, 13, Color.WHITE, true);
+        t.setPadding(dp(16), dp(7), dp(16), dp(7));
+        t.setBackground(rounded(alpha(color, 0xD0), 0x40FFFFFF, 1, 16));
+        return t;
+    }
+
+    private TextView section(String title) {
+        TextView t = text(title.toUpperCase(Locale.ROOT), 12, MUTED, true);
+        t.setLetterSpacing(0.08f);
+        return t;
+    }
+
+    private View emptyState(String message) {
+        TextView t = text(message, 15, MUTED, false);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(24), dp(48), dp(24), dp(48));
+        return t;
+    }
+
+    /** Thẻ có tiêu đề tuỳ chọn và nội dung chữ. */
+    private LinearLayout card(String title, String body) {
+        LinearLayout box = column();
+        box.setPadding(dp(22), dp(18), dp(22), dp(18));
+        box.setBackground(surface(22));
+        if (title != null) box.addView(text(title, 15, Color.WHITE, true));
+        box.addView(text(body, 14, title == null ? Color.WHITE : MUTED, false), title == null ? top(0) : top(6));
+        return box;
+    }
+
+    /** Thẻ hiển thị một đoạn mã, có thể chọn để chép. */
+    private LinearLayout codeCard(String title, String code) {
+        LinearLayout box = card(title, code);
+        TextView body = (TextView) box.getChildAt(box.getChildCount() - 1);
+        body.setTypeface(Typeface.MONOSPACE);
+        body.setTextIsSelectable(true);
+        body.setTextColor(0xFFBFE3FF);
+        return box;
+    }
+
+    private void icon(TextView t, int image, int size, int side) {
+        Drawable d = getDrawable(image).mutate();
+        d.setBounds(0, 0, dp(size), dp(size));
+        t.setCompoundDrawables(side == 0 ? d : null, side == 1 ? d : null, null, null);
+        t.setCompoundDrawablePadding(dp(side == 0 ? 14 : 8));
+    }
+
+    private TextView text(String value, int sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(value);
+        t.setTextSize(sp * FONT_SCALE[Store.number(this, "font")]);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    /** Nút: có trạng thái chọn (viền trắng), nhấn để chạy hành động. */
+    private void button(View v, String tag, Drawable normal, int radius, Runnable run) {
+        int l = v.getPaddingLeft();
+        int t = v.getPaddingTop();
+        int r = v.getPaddingRight();
+        int b = v.getPaddingBottom();
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[] {android.R.attr.state_focused}, focusDrawable(radius));
+        states.addState(new int[] {android.R.attr.state_pressed}, focusDrawable(radius));
+        states.addState(new int[0], normal);
+        v.setBackground(states);
+        v.setPadding(l, t, r, b);
+        v.setTag(tag);
+        v.setFocusable(true);
+        v.setClickable(true);
+        v.setOnClickListener(x -> run.run());
+        v.setOnFocusChangeListener((x, focused) -> {
+            boolean zoom = focused && !Store.get(this).getBoolean("nozoom", false);
+            float scale = zoom ? 1.04f : 1f;
+            x.animate().scaleX(scale).scaleY(scale).setDuration(120).start();
+        });
+    }
+
+    private Drawable focusDrawable(int radius) {
+        return rounded(0x33FFFFFF, 0xFFFFFFFF, 2, radius);
+    }
+
+    /** Mặt thẻ theo kiểu đã chọn: kính mờ, phẳng hoặc chỉ viền. */
+    private Drawable surface(int radius) {
+        int style = Store.number(this, "style");
+        if (style == 1) return rounded(0xFF2A3346, 0, 0, radius);
+        if (style == 2) return rounded(0x00000000, 0x66FFFFFF, 1, radius);
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] {0x3DFFFFFF, 0x14FFFFFF});
+        d.setCornerRadius(corner(radius));
+        d.setStroke(dp(1), 0x40FFFFFF);
+        return d;
+    }
+
+    private GradientDrawable rounded(int fill, int stroke, int strokeWidth, int radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(fill);
+        d.setCornerRadius(corner(radius));
+        if (strokeWidth > 0) d.setStroke(dp(strokeWidth), stroke);
+        return d;
+    }
+
+    private float corner(int radius) {
+        return dp(radius) * CORNER_SCALE[Store.number(this, "corner")];
+    }
+
+    private int alpha(int color, int value) {
+        return (color & 0x00FFFFFF) | (value << 24);
+    }
+
+    private LinearLayout column() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
+
+    private LinearLayout row() {
+        return new LinearLayout(this);
+    }
+
+    private LinearLayout.LayoutParams top(int margin) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, -2);
+        p.topMargin = dp(margin);
+        return p;
+    }
+
+    private LinearLayout.LayoutParams share(int marginLeft) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+        p.leftMargin = dp(marginLeft);
+        return p;
+    }
+
+    private LinearLayout.LayoutParams wrap(int marginLeft) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+        p.leftMargin = dp(marginLeft);
+        return p;
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density * SCALE[Store.number(this, "scale")]);
+    }
+
+    // ===================== Hành động =====================
+
+    private LinearLayout nav(String tag, String title, String sub, String value, Runnable run) {
+        return item(tag, title, sub, pill(value, accent), run);
+    }
+
+    private boolean hidden(String key) {
+        return Store.get(this).getBoolean(key, false);
+    }
+
+    private void save(String key, String value) {
+        Store.get(this).edit().putString(key, value).apply();
+        Toast.makeText(this, "Đã lưu", Toast.LENGTH_SHORT).show();
+        render(key);
+    }
+
+    private void flip(String key, boolean current, String focus) {
+        Store.get(this).edit().putBoolean(key, !current).apply();
+        render(focus);
+    }
+
+    private void cycle(String key, int current, String focus, int... values) {
+        int next = values[0];
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == current) next = values[(i + 1) % values.length];
+        }
+        Store.get(this).edit().putInt(key, next).apply();
+        render(focus);
+    }
+
+    /** minutes: 0 chạy lại, -1 tạm dừng đến khi bật lại, khác 0 tạm dừng trong số phút đó. */
+    private void pause(int minutes) {
+        long until = minutes > 0 ? System.currentTimeMillis() + minutes * 60_000L : 0;
+        Store.get(this).edit().putBoolean("paused", minutes < 0).putLong("pauseUntil", until).apply();
+        if (minutes > 0) {
+            Toast.makeText(this, "Tạm dừng " + minutes + " phút", Toast.LENGTH_SHORT).show();
+        }
+        render(minutes > 0 ? "t" + minutes : "pause");
+    }
+
+    private void openAccessibility() {
+        try {
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "TV không mở được menu này, hãy dùng lệnh ADB", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void speak() {
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN");
+        try {
+            startActivityForResult(intent, 1);
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "TV này không hỗ trợ nói trong app", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private boolean serviceEnabled() {
+        String list = Settings.Secure.getString(getContentResolver(),
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        if (list == null) return false;
+        ComponentName mine = new ComponentName(this, VoiceService.class);
+        for (String name : list.split(":")) {
+            if (mine.equals(ComponentName.unflattenFromString(name))) return true;
+        }
+        return false;
+    }
+
+    private boolean tubeInstalled() {
+        try {
+            getPackageManager().getPackageInfo(TizenTube.PACKAGE, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    private String version() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "?";
+        }
+    }
+
+    // ===================== Cập nhật OTA =====================
 
     private void checkUpdate() {
         updateText = "Đang kiểm tra...";
@@ -666,7 +1139,7 @@ public class MainActivity extends Activity {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
-    /** Số hiệu bản build, lấy từ phần sau dấu chấm cuối, ví dụ "3.0.12" hoặc "v3.0.12" -> 12. */
+    /** Số build, lấy từ phần sau dấu chấm cuối: "3.1.12" hoặc "v3.1.12" cho 12. */
     private static int buildOf(String version) {
         String last = version.substring(version.lastIndexOf('.') + 1).replaceAll("\\D", "");
         return Integer.parseInt(last);
@@ -680,273 +1153,12 @@ public class MainActivity extends Activity {
         return new String(out.toByteArray(), StandardCharsets.UTF_8);
     }
 
-    private void look(LinearLayout page) {
-        choice(page, "style", "Kiểu giao diện", "Kính, phẳng hoặc chỉ viền", STYLES);
-        choice(page, "accent", "Màu nhấn", "Màu của nút và tab đang chọn", ACCENT_NAMES);
-        choice(page, "wall", "Hình nền", "Đen OLED giúp đỡ chói ban đêm", WALLS);
-        choice(page, "corner", "Độ bo góc", "Hình dạng thẻ và nút", CORNERS);
-        choice(page, "font", "Cỡ chữ", "Chọn Lớn nếu ngồi xa TV", FONTS);
-        choice(page, "navside", "Vị trí thanh tab", "Bên trái hoặc bên dưới", NAVS);
-        option(page, "nolabels", "Tên trên thanh tab", "Tắt để thanh tab gọn, chỉ còn biểu tượng");
-        option(page, "nozoom", "Phóng to khi chọn", "Nút đang chọn nhô lên nhẹ");
-        option(page, "noclock", "Đồng hồ", "Hiện giờ ở góc trên");
-    }
-
-    private void choice(LinearLayout page, String key, String title, String sub, String[] names) {
-        int now = Store.number(this, key);
-        page.addView(nav(key, title, sub, names[now], () -> {
-            Store.get(this).edit().putInt(key, (now + 1) % names.length).apply();
-            render(key);
-        }), top(10));
-    }
-
-    /** Công tắc cho các tuỳ chọn mặc định bật, lưu dưới dạng "đã tắt". */
-    private void option(LinearLayout page, String key, String title, String sub) {
-        boolean off = Store.get(this).getBoolean(key, false);
-        page.addView(nav(key, title, sub, off ? "TẮT" : "BẬT", () -> flip(key, off, key)), top(10));
-    }
-
-    /** minutes: 0 = chạy lại, -1 = dừng đến khi bật lại, khác = dừng trong số phút đó. */
-    private void pause(int minutes) {
-        long until = minutes > 0 ? System.currentTimeMillis() + minutes * 60_000L : 0;
-        Store.get(this).edit().putBoolean("paused", minutes < 0).putLong("pauseUntil", until).apply();
-        if (minutes > 0) {
-            Toast.makeText(this, "Tạm dừng " + minutes + " phút", Toast.LENGTH_SHORT).show();
-        }
-        render(minutes > 0 ? "t" + minutes : "pause");
-    }
-
-    private void help(LinearLayout page) {
-        page.addView(info("Cách dùng", "Nhấn nút mic trên remote và nói, ví dụ \"mở nhạc Sơn Tùng "
-                + "trên YouTube\". Hỏi giờ hoặc thời tiết thì Assistant trả lời như thường."), top(14));
-        page.addView(info("Bật qua ADB nếu TV ẩn menu trợ năng",
-                "adb shell settings put secure enabled_accessibility_services "
-                + getPackageName() + "/" + getPackageName() + ".VoiceService\n"
-                + "adb shell settings put secure accessibility_enabled 1\n\n"
-                + "Lệnh đầu thay thế danh sách dịch vụ trợ năng đang bật."), top(10));
-        page.addView(nav("a11y", "Cài đặt trợ năng", "Mở menu của TV", "Mở",
-                this::openAccessibility), top(10));
-        page.addView(info("Lần mở TizenTube gần nhất", Store.get(this).getString("lastOpen", "Chưa có")), top(10));
-        page.addView(info("Chữ đọc được từ Assistant (dùng để sửa lỗi)",
-                Store.get(this).getString("seen", "Chưa đọc được chữ nào.")), top(10));
-    }
-
-    // ----- Thành phần giao diện -----
-
-    private View tile(String tag, int image, String label, Runnable run) {
-        TextView t = text(label, 14, Color.WHITE, true);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(10), dp(16), dp(10), dp(14));
-        icon(t, image, 30, 1);
-        button(t, tag, CARD, run);
-        return t;
-    }
-
-    /** Gắn biểu tượng vào chữ: side 0 = bên trái, 1 = phía trên. */
-    private void icon(TextView t, int image, int size, int side) {
-        Drawable d = getDrawable(image).mutate();
-        d.setBounds(0, 0, dp(size), dp(size));
-        t.setCompoundDrawables(side == 0 ? d : null, side == 1 ? d : null, null, null);
-        t.setCompoundDrawablePadding(dp(side == 0 ? 12 : 8));
-    }
-
-    private LinearLayout.LayoutParams share(int marginLeft) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
-        p.leftMargin = dp(marginLeft);
-        return p;
-    }
-
-    private int blend(int a, int b, float amount) {
-        return Color.rgb(
-                Math.round(Color.red(a) + (Color.red(b) - Color.red(a)) * amount),
-                Math.round(Color.green(a) + (Color.green(b) - Color.green(a)) * amount),
-                Math.round(Color.blue(a) + (Color.blue(b) - Color.blue(a)) * amount));
-    }
-
-    private String version() {
-        try {
-            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-        } catch (PackageManager.NameNotFoundException e) {
-            return "?";
-        }
-    }
-
-    private void input(LinearLayout page, String tag, String hint, String value, String action,
-            Consumer<String> done) {
-        LinearLayout line = row();
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setClipChildren(false);
-        EditText field = new EditText(this);
-        field.setSingleLine(true);
-        field.setInputType(InputType.TYPE_CLASS_TEXT);
-        field.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        field.setHint(hint);
-        field.setText(value);
-        field.setTextSize(15);
-        field.setTextColor(Color.WHITE);
-        field.setHintTextColor(MUTED);
-        field.setPadding(dp(16), dp(12), dp(16), dp(12));
-        field.setBackground(states(CARD));
-        field.setOnEditorActionListener((v, id, event) -> {
-            if (id != EditorInfo.IME_ACTION_DONE) return false;
-            done.accept(field.getText().toString().trim());
-            return true;
-        });
-        line.addView(field, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView ok = text(action, 15, Color.WHITE, true);
-        ok.setPadding(dp(22), dp(12), dp(22), dp(12));
-        button(ok, tag, accent, () -> done.accept(field.getText().toString().trim()));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
-        p.leftMargin = dp(12);
-        line.addView(ok, p);
-        page.addView(line, top(8));
-    }
-
-    private View toggle(String key, String title, String sub, boolean on) {
-        return nav(key, title, sub, on ? "BẬT" : "TẮT", () -> flip(key, on, key));
-    }
-
-    private void speak() {
-        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN");
-        try {
-            startActivityForResult(intent, 1);
-        } catch (RuntimeException e) {
-            Toast.makeText(this, "TV này không hỗ trợ nói trong app", Toast.LENGTH_LONG).show();
-        }
-    }
-
-    @Override
-    protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
-        if (request != 1 || result != RESULT_OK || data == null) return;
-        ArrayList<String> heard = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-        if (heard == null || heard.isEmpty()) return;
-        // Đang ở trong app nên mọi câu đều là từ cần tìm.
-        String query = Store.route(this, heard.get(0));
-        TizenTube.open(this, query == null ? heard.get(0) : query);
-    }
-
-    private View nav(String tag, String title, String sub, String value, Runnable run) {
-        LinearLayout box = row();
-        box.setGravity(Gravity.CENTER_VERTICAL);
-        box.setPadding(dp(18), dp(13), dp(18), dp(13));
-        LinearLayout titles = column();
-        titles.addView(text(title, 16, Color.WHITE, true));
-        titles.addView(text(sub, 12, MUTED, false), top(3));
-        box.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView pill = text(value, 13, Color.WHITE, true);
-        pill.setPadding(dp(14), dp(6), dp(14), dp(6));
-        pill.setBackground(shape(value.equals("TẮT") ? 0x26FFFFFF : alpha(accent, 0xD0), 0x40FFFFFF, 1));
-        box.addView(pill);
-        button(box, tag, CARD, run);
-        return box;
-    }
-
-    private View info(String title, String body) {
-        LinearLayout box = column();
-        box.setPadding(dp(18), dp(14), dp(18), dp(14));
-        box.addView(text(title, 15, Color.WHITE, true));
-        box.addView(text(body, 13, MUTED, false), top(6));
-        // Cho phép remote dừng ở đây để cuộn được đoạn chữ dài.
-        box.setFocusable(true);
-        box.setBackground(states(CARD));
-        return box;
-    }
-
-    private TextView section(String title) {
-        return text(title, 13, MUTED, true);
-    }
-
-    private void button(View v, String tag, int color, Runnable run) {
-        // setBackground xoá padding của view nên phải đặt lại.
-        int l = v.getPaddingLeft(), t = v.getPaddingTop(), r = v.getPaddingRight(), b = v.getPaddingBottom();
-        v.setBackground(states(color));
-        v.setPadding(l, t, r, b);
-        v.setTag(tag);
-        v.setFocusable(true);
-        v.setClickable(true);
-        v.setOnClickListener(x -> run.run());
-        v.setOnFocusChangeListener((x, focused) -> {
-            float scale = focused && !Store.get(this).getBoolean("nozoom", false) ? 1.03f : 1f;
-            x.animate().scaleX(scale).scaleY(scale).setDuration(120).start();
-        });
-    }
-
-    private StateListDrawable states(int color) {
-        boolean plain = color == CARD;
-        boolean idleTab = color == SIDE;
-        int fill = plain ? 0x1CFFFFFF : idleTab ? 0x00FFFFFF : alpha(color, 0xC0);
-        int lit = plain || idleTab ? 0x45FFFFFF : color;
-        StateListDrawable s = new StateListDrawable();
-        s.addState(new int[] {android.R.attr.state_focused}, glass(lit, Color.WHITE, 2, 24));
-        s.addState(new int[] {android.R.attr.state_pressed}, glass(lit, Color.WHITE, 2, 24));
-        s.addState(new int[0], idleTab ? shape(fill, 0, 0) : glass(fill, 0x3DFFFFFF, 1, 24));
-        return s;
-    }
-
-    private float corner(int radius) {
-        return dp(radius) * CORNER_SCALE[Store.number(this, "corner")];
-    }
-
-    private GradientDrawable shape(int fill, int stroke, int width) {
-        return shape(fill, stroke, width, 24);
-    }
-
-    private GradientDrawable shape(int fill, int stroke, int width, int radius) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(fill);
-        d.setCornerRadius(corner(radius));
-        d.setStroke(dp(width), stroke);
-        return d;
-    }
-
-    private TextView text(String value, int sp, int color, boolean bold) {
-        TextView t = new TextView(this);
-        t.setText(value);
-        t.setTextSize(sp * FONT_SCALE[Store.number(this, "font")]);
-        t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
-        return t;
-    }
-
-    private LinearLayout column() {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        return l;
-    }
-
-    private LinearLayout row() {
-        return new LinearLayout(this);
-    }
-
-    private LinearLayout.LayoutParams top(int margin) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, -2);
-        p.topMargin = dp(margin);
-        return p;
-    }
-
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
-    }
-
-    // ----- Hành động -----
-
-    private void save(String key, String value) {
-        Store.get(this).edit().putString(key, value).apply();
-        Toast.makeText(this, "Đã lưu", Toast.LENGTH_SHORT).show();
-        render(key);
-    }
-
-    private boolean hidden(String key) {
-        return Store.get(this).getBoolean(key, false);
-    }
+    // ===================== Sao lưu =====================
 
     /** Gói mọi cài đặt (trừ lịch sử) thành một chuỗi để sao lưu. */
     private String makeBackup() {
         StringBuilder b = new StringBuilder();
-        for (java.util.Map.Entry<String, ?> e : Store.get(this).getAll().entrySet()) {
+        for (Map.Entry<String, ?> e : Store.get(this).getAll().entrySet()) {
             String k = e.getKey();
             if (k.equals("history") || k.equals("seen") || k.equals("lastOpen") || k.equals("count")) continue;
             Object v = e.getValue();
@@ -981,48 +1193,6 @@ public class MainActivity extends Activity {
             render("restore");
         } catch (RuntimeException e) {
             Toast.makeText(this, "Mã không đúng", Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void flip(String key, boolean current, String focus) {
-        Store.get(this).edit().putBoolean(key, !current).apply();
-        render(focus);
-    }
-
-    private void cycle(String key, int current, String focus, int... values) {
-        int next = values[0];
-        for (int i = 0; i < values.length; i++) {
-            if (values[i] == current) next = values[(i + 1) % values.length];
-        }
-        Store.get(this).edit().putInt(key, next).apply();
-        render(focus);
-    }
-
-    private void openAccessibility() {
-        try {
-            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-        } catch (RuntimeException e) {
-            Toast.makeText(this, "TV không mở được menu này, hãy dùng lệnh ADB", Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private boolean serviceEnabled() {
-        String list = Settings.Secure.getString(getContentResolver(),
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-        if (list == null) return false;
-        ComponentName mine = new ComponentName(this, VoiceService.class);
-        for (String name : list.split(":")) {
-            if (mine.equals(ComponentName.unflattenFromString(name))) return true;
-        }
-        return false;
-    }
-
-    private boolean tubeInstalled() {
-        try {
-            getPackageManager().getPackageInfo(TizenTube.PACKAGE, 0);
-            return true;
-        } catch (PackageManager.NameNotFoundException e) {
-            return false;
         }
     }
 }
