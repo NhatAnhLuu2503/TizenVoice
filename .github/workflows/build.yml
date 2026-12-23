@@ -9,8 +9,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      OFFSET: ${{ github.run_number - 18 }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -26,6 +24,7 @@ jobs:
           echo "KEYSTORE_PATH=$RUNNER_TEMP/tv.keystore" >> "$GITHUB_ENV"
       - name: Thiết lập phiên bản
         run: |
+          OFFSET=$(( ${{ github.run_number }} - 21 ))
           if [ "$OFFSET" -le 0 ]; then
             echo "VERSION=3.1" >> "$GITHUB_ENV"
           else
