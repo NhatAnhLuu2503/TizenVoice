@@ -23,7 +23,11 @@ final class TizenTube {
             intent.setAction(Intent.ACTION_VIEW);
             intent.setData(Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query)));
         }
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        String time = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT)
+                .format(new java.util.Date());
+        Store.get(context).edit().putString("lastOpen",
+                (query.isEmpty() ? "Trang chủ" : "Tìm: " + query) + " · " + time).apply();
         context.startActivity(intent);
     }
 }

@@ -28,7 +28,7 @@ Nếu lệnh trên trả về `null`:
 Nếu trả về tên dịch vụ khác, nối thêm vào sau bằng dấu `:` để không tắt dịch vụ cũ.
 
 ## Quyền riêng tư
-Dịch vụ trợ năng chỉ đọc chữ trên màn hình Google Assistant. Lịch sử lưu ngay trên TV, app không xin quyền Internet.
+Dịch vụ trợ năng chỉ đọc chữ trên màn hình Google Assistant. Lịch sử lưu ngay trên TV, app chỉ dùng mạng để kiểm tra và tải bản cập nhật từ GitHub.
 
 ## Lưu ý
 - Việc đọc chữ phụ thuộc giao diện Assistant trên từng TV. Nếu không nhận, mở app > **Chữ đọc được (sửa lỗi)**.

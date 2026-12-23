@@ -1,6 +1,21 @@
 package com.giongnoi.tizentube;
 
 import android.app.Activity;
+import android.app.DownloadManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
+import android.os.Build;
+import android.os.Environment;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -63,11 +78,43 @@ public class MainActivity extends Activity {
     private LinearLayout bar;
     private String testResult = "";
 
+    // ----- Cập nhật OTA -----
+    private static final String RELEASES =
+            "https://api.github.com/repos/NhatAnhLuu2503/TizenVoice/releases/latest";
+    private String updateText = "";
+    private String updateUrl = "";
+    private String updateName = "";
+    private long downloadId = -1;
+    private boolean updateReady;
+
+    private final BroadcastReceiver downloaded = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != downloadId) return;
+            updateReady = true;
+            updateText = "Đã tải xong " + updateName + ". Bấm Cài bản mới.";
+            if (tab == 5) render("install");
+        }
+    };
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
+        IntentFilter done = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(downloaded, done, Context.RECEIVER_EXPORTED);
+        else registerReceiver(downloaded, done);
         if (state != null) tab = state.getInt("tab");
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        try {
+            unregisterReceiver(downloaded);
+        } catch (IllegalArgumentException ignored) {
+            // Đã gỡ trước đó.
+        }
     }
 
     @Override
@@ -457,6 +504,17 @@ public class MainActivity extends Activity {
         }
         page.addView(toggle("toast", "Hiện chữ đã nghe", "Hiện \"Bạn nói: …\" trên màn hình",
                 Store.toast(this)), top(10));
+        page.addView(section("Cập nhật"), top(16));
+        page.addView(text(updateText.isEmpty() ? "Đang dùng bản " + version() + ". Lấy bản mới từ GitHub Releases."
+                : updateText, 13, MUTED, false), top(6));
+        if (updateReady) {
+            page.addView(nav("install", "Cài bản mới", updateName, "Cài", this::install), top(8));
+        } else if (downloadId == -1 && !updateUrl.isEmpty()) {
+            page.addView(nav("download", "Tải bản mới", updateName, "Tải", this::download), top(8));
+        } else if (downloadId == -1) {
+            page.addView(nav("check", "Kiểm tra cập nhật", "Tìm bản mới trên GitHub", "Kiểm tra",
+                    this::checkUpdate), top(8));
+        }
         page.addView(nav("reset", "Khôi phục cài đặt gốc", "Giữ lại Yêu thích, Lịch sử và Từ khoá", "Đặt lại",
                 () -> {
                     SharedPreferences.Editor editor = Store.get(this).edit();
@@ -468,6 +526,107 @@ public class MainActivity extends Activity {
                     editor.apply();
                     render("reset");
                 }), top(16));
+    }
+
+    private void checkUpdate() {
+        updateText = "Đang kiểm tra...";
+        render("check");
+        new Thread(() -> {
+            String text;
+            String url = "";
+            String name = "";
+            try {
+                HttpURLConnection conn = (HttpURLConnection) new URL(RELEASES).openConnection();
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(8000);
+                conn.setRequestProperty("Accept", "application/vnd.github+json");
+                try (InputStream in = conn.getInputStream()) {
+                    JSONObject release = new JSONObject(readAll(in));
+                    String tag = release.getString("tag_name");
+                    JSONArray assets = release.getJSONArray("assets");
+                    for (int i = 0; i < assets.length(); i++) {
+                        JSONObject asset = assets.getJSONObject(i);
+                        if (asset.getString("name").endsWith(".apk")) {
+                            url = asset.getString("browser_download_url");
+                            name = asset.getString("name");
+                            break;
+                        }
+                    }
+                    if (buildOf(tag) > buildOf(version()) && !url.isEmpty()) {
+                        text = "Có bản mới " + tag.replaceFirst("^v", "") + ".";
+                    } else {
+                        url = "";
+                        name = "";
+                        text = "Bạn đang dùng bản mới nhất (" + version() + ").";
+                    }
+                }
+            } catch (Exception e) {
+                text = "Không kiểm tra được. Kiểm tra mạng rồi thử lại.";
+            }
+            String result = text;
+            String found = url;
+            String foundName = name;
+            runOnUiThread(() -> {
+                updateText = result;
+                updateUrl = found;
+                updateName = foundName;
+                downloadId = -1;
+                updateReady = false;
+                render("check");
+            });
+        }).start();
+    }
+
+    private void download() {
+        File old = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "update.apk");
+        if (old.exists()) old.delete();
+        DownloadManager.Request request = new DownloadManager.Request(Uri.parse(updateUrl))
+                .setTitle("Tizen Voice " + updateName)
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "update.apk");
+        downloadId = getSystemService(DownloadManager.class).enqueue(request);
+        updateText = "Đang tải " + updateName + "...";
+        render("download");
+    }
+
+    private void install() {
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            Toast.makeText(this, "Bật quyền cài ứng dụng cho Tizen Voice, rồi bấm Cài bản mới",
+                    Toast.LENGTH_LONG).show();
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (RuntimeException e) {
+                Toast.makeText(this, "TV này không mở được mục đó", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        Uri uri = getSystemService(DownloadManager.class).getUriForDownloadedFile(downloadId);
+        if (uri == null) {
+            updateReady = false;
+            downloadId = -1;
+            updateText = "File tải bị lỗi. Bấm Tải lại.";
+            render("check");
+            return;
+        }
+        startActivity(new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
+    /** Số hiệu bản build, lấy từ phần sau dấu chấm cuối, ví dụ "3.0.12" hoặc "v3.0.12" -> 12. */
+    private static int buildOf(String version) {
+        String last = version.substring(version.lastIndexOf('.') + 1).replaceAll("\\D", "");
+        return Integer.parseInt(last);
+    }
+
+    private static String readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
     }
 
     private void look(LinearLayout page) {
@@ -516,6 +675,7 @@ public class MainActivity extends Activity {
                 + "Lệnh đầu thay thế danh sách dịch vụ trợ năng đang bật."), top(10));
         page.addView(nav("a11y", "Cài đặt trợ năng", "Mở menu của TV", "Mở",
                 this::openAccessibility), top(10));
+        page.addView(info("Lần mở TizenTube gần nhất", Store.get(this).getString("lastOpen", "Chưa có")), top(10));
         page.addView(info("Chữ đọc được từ Assistant (dùng để sửa lỗi)",
                 Store.get(this).getString("seen", "Chưa đọc được chữ nào.")), top(10));
     }
