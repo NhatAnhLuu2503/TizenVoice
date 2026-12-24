@@ -10,7 +10,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      VERSION: "3.1.1"
       BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v5
@@ -28,6 +27,10 @@ jobs:
             git commit -qm "Cập nhật mã nguồn từ file zip"
             git push
           fi
+      - name: Lấy số phiên bản
+        run: |
+          v=$(sed -n '1s/.*(\([0-9.]*\)).*/\1/p' app/ghi_chu.md)
+          echo "VERSION=$v" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v5
