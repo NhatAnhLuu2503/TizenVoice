@@ -45,6 +45,38 @@ public final class Command {
         return query;
     }
 
+    /**
+     * Đồng hồ, nhãn và câu gợi ý của Assistant, không phải câu người dùng nói.
+     * Nhãn thì ngắn, nên các mẫu nhãn chỉ áp dụng cho dòng ngắn; câu nói dài không bị loại.
+     */
+    static boolean isNoise(String text) {
+        String lower = clean(text);
+        if (!lower.matches(".*\\p{L}.*") || text.length() > 400) return true;
+        if (text.startsWith("\"") || text.startsWith("“")) return true;
+        if (lower.length() > 40) return false;
+        return lower.startsWith("thử ") || lower.startsWith("try ") || lower.startsWith("nói ")
+                || lower.startsWith("hãy nói") || lower.startsWith("đang nghe")
+                || lower.startsWith("listening") || lower.equals("google")
+                || lower.equals("google assistant") || lower.equals("trợ lý google")
+                || lower.contains("lắng nghe") || lower.contains("nói bây giờ")
+                || lower.contains("nói gì") || lower.equals("nói đi")
+                || lower.contains("liên quan") || lower.startsWith("các video")
+                || lower.contains("kết quả") || lower.contains("xem thêm");
+    }
+
+    /** Thẻ báo lỗi của Assistant. */
+    static boolean isError(String text) {
+        String lower = clean(text);
+        if (lower.contains("gặp sự cố") || lower.contains("vui lòng thử lại")) return true;
+        return lower.length() <= 40
+                && (lower.contains("sự cố") || lower.contains("thử lại") || lower.startsWith("bạn nói"));
+    }
+
+    /** Câu càng dài thì chờ thêm, để không gửi khi Assistant còn đang ghi chữ. */
+    static int extraWait(String text) {
+        return text.length() > 60 ? 900 : text.length() > 30 ? 400 : 0;
+    }
+
     static boolean containsAny(String text, String list) {
         for (String item : list.split(",")) {
             String w = clean(item);

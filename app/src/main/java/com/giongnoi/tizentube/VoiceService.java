@@ -136,8 +136,7 @@ public class VoiceService extends AccessibilityService {
     private void handle(List<String[]> texts) {
         // Assistant báo lỗi: huỷ lệnh đang chờ, không đọc dòng báo lỗi như một câu nói.
         for (String[] item : texts) {
-            String lower = Command.clean(item[1]);
-            if (lower.contains("sự cố") || lower.contains("thử lại") || lower.startsWith("bạn nói")) {
+            if (Command.isError(item[1])) {
                 handler.removeCallbacks(act);
                 pendingQuery = null;
                 return;
@@ -147,7 +146,7 @@ public class VoiceService extends AccessibilityService {
         String[] line = null;
         boolean queryView = false;
         for (String[] item : texts) {
-            if (isNoise(item[1])) continue;
+            if (Command.isNoise(item[1])) continue;
             if (item[0].matches("(?i).*(query|transcri|utterance|speech|recogni).*")) {
                 line = item;
                 queryView = true;
@@ -160,8 +159,10 @@ public class VoiceService extends AccessibilityService {
         if (!queryView) {
             int checked = 0;
             for (String[] item : texts) {
-                if (isNoise(item[1])) continue;
+                if (Command.isNoise(item[1])) continue;
                 if (checked++ >= 3) break;
+                // Đoạn rất dài nằm dưới dòng đầu thường là câu trả lời của Assistant.
+                if (checked > 1 && item[1].length() > 100) continue;
                 if (Store.route(this, item[1]) != null) {
                     line = item;
                     break;
@@ -182,7 +183,7 @@ public class VoiceService extends AccessibilityService {
         int extra = 0;
         for (int i = texts.indexOf(line) + 1; i < texts.size() && extra < 3; i++) {
             String[] next = texts.get(i);
-            if (isNoise(next[1])) continue;
+            if (Command.isNoise(next[1])) continue;
             if (Integer.parseInt(next[2]) - lastBottom > gap) break;
             joined.append(' ').append(next[1]);
             lastBottom = Integer.parseInt(next[3]);
@@ -205,23 +206,8 @@ public class VoiceService extends AccessibilityService {
             pendingQuery = query;
             pendingTop = top;
             handler.removeCallbacks(act);
-            handler.postDelayed(act, Store.debounce(this) + (text.length() > 30 ? 400 : 0));
+            handler.postDelayed(act, Store.debounce(this) + Command.extraWait(text));
         }
-    }
-
-    /** Đồng hồ, nhãn và câu gợi ý của Assistant, không phải câu người dùng nói. */
-    private boolean isNoise(String text) {
-        String lower = Command.clean(text);
-        return !lower.matches(".*\\p{L}.*") || text.length() > 100
-                || text.startsWith("\"") || text.startsWith("“")
-                || lower.startsWith("thử ") || lower.startsWith("try ") || lower.startsWith("nói ")
-                || lower.startsWith("hãy nói") || lower.startsWith("đang nghe")
-                || lower.startsWith("listening") || lower.equals("google")
-                || lower.equals("google assistant") || lower.equals("trợ lý google")
-                || lower.contains("lắng nghe") || lower.contains("nói bây giờ")
-                || lower.contains("nói gì") || lower.equals("nói đi")
-                || lower.contains("liên quan") || lower.startsWith("các video")
-                || lower.contains("kết quả") || lower.contains("xem thêm");
     }
 
     private void collect(AccessibilityNodeInfo node, List<String[]> out) {

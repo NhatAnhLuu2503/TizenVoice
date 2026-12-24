@@ -75,6 +75,22 @@ public class MainActivity extends Activity {
     private static final String[] NAVS = {"Bên trái", "Bên dưới"};
     private static final String[] DENSITY = {"Vừa", "Gọn", "Thoáng"};
     private static final float[] SCALE = {1f, 0.85f, 1.15f};
+    private static final String[] GLASS = {"Vừa", "Đậm", "Nhạt"};
+    private static final int[][] GLASS_ALPHA = {{0x3D, 0x14}, {0x66, 0x33}, {0x24, 0x0A}};
+    private static final String[] FOCUS = {"Viền trắng", "Viền màu nhấn", "Tô màu nhấn"};
+    private static final String[] ZOOM = {"Vừa", "Mạnh", "Nhẹ"};
+    private static final float[] ZOOM_SCALE = {1.04f, 1.09f, 1.02f};
+    private static final String[] COLUMNS = {"3 ô", "4 ô", "2 ô"};
+    private static final int[] COLUMN_COUNT = {3, 4, 2};
+    private static final String[] ORDER = {"Nút chính trước", "Gợi ý trước", "Tìm kiếm trước"};
+    private static final String[] MARGIN = {"Vừa", "Rộng", "Sát mép"};
+    private static final int[] MARGIN_DP = {0, 28, -16};
+    /** Chủ đề có sẵn: tên, màu nhấn, hình nền, kiểu thẻ, bo góc. */
+    private static final String[] THEMES = {"Rạp phim", "Đại dương", "Kẹo ngọt", "Tối giản"};
+    private static final int[][] THEME_VALUES = {{0, 1, 0, 0}, {6, 2, 0, 0}, {4, 0, 0, 0}, {1, 3, 2, 1}};
+    private static final String[] LOOK_KEYS = {"accent", "style", "wall", "corner", "font", "navside",
+            "scale", "nolabels", "nozoom", "noclock", "hideHero", "glass", "focus", "zoom", "cols",
+            "order", "margin", "contrast", "showDate", "clock12", "noanim", "title"};
     private static final String[] QUIET = {"Tắt", "22h–6h", "23h–7h", "0h–6h"};
     private static final String RELEASES =
             "https://api.github.com/repos/NhatAnhLuu2503/TizenVoice/releases/latest";
@@ -181,7 +197,9 @@ public class MainActivity extends Activity {
         scroll.setVerticalFadingEdgeEnabled(true);
         scroll.setFadingEdgeLength(dp(24));
         LinearLayout page = column();
-        page.setPadding(dp(below ? 40 : 32), dp(28), dp(48), dp(40));
+        int extraMargin = MARGIN_DP[Store.number(this, "margin")];
+        page.setPadding(dp((below ? 40 : 32) + extraMargin), dp(28 + extraMargin / 2),
+                dp(48 + extraMargin), dp(40 + extraMargin / 2));
         page.setClipChildren(false);
         page.setClipToPadding(false);
         page.addView(header());
@@ -210,6 +228,11 @@ public class MainActivity extends Activity {
             root.addView(scroll, new LinearLayout.LayoutParams(0, -1, 1));
         }
         setContentView(root);
+        if (focusTag.startsWith("tab") && !hidden("noanim")) {
+            page.setAlpha(0f);
+            page.setTranslationY(dp(18));
+            page.animate().alpha(1f).translationY(0).setDuration(220).start();
+        }
 
         View target = root.findViewWithTag(focusTag);
         if (target == null) target = root.findViewWithTag("tab" + tab);
@@ -224,15 +247,17 @@ public class MainActivity extends Activity {
 
         LinearLayout titles = column();
         if (!Store.get(this).getBoolean("nogreet", false)) {
-            titles.addView(text(greeting(Store.get(this).getString("name", "").trim()), 13, MUTED, false));
+            titles.addView(text(greeting(Store.get(this).getString("name", "").trim()), 13, muted(), false));
         }
-        titles.addView(text(tab == 0 ? "Tizen Voice" : TABS[tab], 30, Color.WHITE, true), top(2));
+        titles.addView(text(tab == 0 ? appTitle() : TABS[tab], 30, Color.WHITE, true), top(2));
         line.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
 
         if (!Store.get(this).getBoolean("noclock", false)) {
             TextClock clock = new TextClock(this);
-            clock.setFormat12Hour("HH:mm");
-            clock.setFormat24Hour("HH:mm");
+            String format = hidden("clock12") ? "h:mm a" : "HH:mm";
+            if (hidden("showDate")) format = "dd/MM  " + format;
+            clock.setFormat12Hour(format);
+            clock.setFormat24Hour(format);
             clock.setTextSize(24);
             clock.setTextColor(Color.WHITE);
             clock.setTypeface(Typeface.DEFAULT_BOLD);
@@ -243,6 +268,16 @@ public class MainActivity extends Activity {
         chip.setBackground(rounded(0x26FFFFFF, 0x59FFFFFF, 1, 20));
         line.addView(chip, wrap(16));
         return line;
+    }
+
+    private String appTitle() {
+        String title = Store.get(this).getString("title", "").trim();
+        return title.isEmpty() ? "Tizen Voice" : title;
+    }
+
+    /** Màu chữ phụ; bật tương phản cao thì dùng trắng. */
+    private int muted() {
+        return hidden("contrast") ? Color.WHITE : MUTED;
     }
 
     private String greeting(String who) {
@@ -343,6 +378,15 @@ public class MainActivity extends Activity {
                     "Cần làm một lần để đọc được câu bạn nói", pill("Mở", accent), this::openAccessibility), top(14));
         }
 
+        int order = Store.number(this, "order");
+        if (order == 1) homeQuick(page);
+        if (order == 2) homeSearch(page);
+        homeActions(page, paused);
+        if (order != 1) homeQuick(page);
+        if (order != 2) homeSearch(page);
+    }
+
+    private void homeActions(LinearLayout page, boolean paused) {
         LinearLayout tiles = row();
         tiles.setClipChildren(false);
         tiles.addView(tile("speak", R.drawable.ic_mic, "Nói để tìm", "Dùng micro của TV", this::speak), share(0));
@@ -376,25 +420,34 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "Nhập số phút, ví dụ 45", Toast.LENGTH_SHORT).show();
             }
         });
+    }
 
+    private void homeQuick(LinearLayout page) {
         if (!hidden("hideQuick")) {
             page.addView(section("Gợi ý nhanh"), top(26));
             LinearLayout chips = null;
             int count = 0;
+            int columns = COLUMN_COUNT[Store.number(this, "cols")];
             for (String raw : Store.quick(this).split(",")) {
                 String word = raw.trim();
                 if (word.isEmpty()) continue;
-                if (count % 3 == 0) {
+                if (count % columns == 0) {
                     chips = row();
                     chips.setClipChildren(false);
                     page.addView(chips, top(12));
                 }
                 chips.addView(tile("q" + count, R.drawable.ic_play, word, "Tìm trên TizenTube",
-                        () -> TizenTube.open(this, word)), share(count % 3 == 0 ? 0 : 14));
+                        () -> TizenTube.open(this, word)), share(count % columns == 0 ? 0 : 14));
                 count++;
             }
+            // Ô trống để hàng cuối không bị kéo giãn.
+            for (int i = count; chips != null && i % columns != 0; i++) {
+                chips.addView(new View(this), share(14));
+            }
         }
+    }
 
+    private void homeSearch(LinearLayout page) {
         if (!hidden("hideSearch")) {
             page.addView(section("Tìm nhanh"), top(26));
             input(page, "search", "Nhập từ cần tìm trên TizenTube", "", "Tìm", value -> {
@@ -456,7 +509,7 @@ public class MainActivity extends Activity {
             }
         }
         page.addView(section("Gần đây"), top(22));
-        page.addView(text("Chọn một dòng để mở lại. Nhấn giữ để thêm vào Yêu thích.", 13, MUTED, false), top(6));
+        page.addView(text("Chọn một dòng để mở lại. Nhấn giữ để thêm vào Yêu thích.", 13, muted(), false), top(6));
         for (int i = 0; i < items.length; i++) {
             String[] p = items[i].split("\t");
             if (p.length < 3) continue;
@@ -522,6 +575,22 @@ public class MainActivity extends Activity {
     private void look(LinearLayout page) {
         page.addView(preview(), top(4));
 
+        page.addView(section("Chủ đề có sẵn"), top(24));
+        LinearLayout themes = row();
+        themes.setClipChildren(false);
+        for (int i = 0; i < THEMES.length; i++) {
+            int index = i;
+            TextView theme = text(THEMES[i], 14, Color.WHITE, true);
+            theme.setGravity(Gravity.CENTER);
+            theme.setPadding(dp(10), dp(18), dp(10), dp(18));
+            GradientDrawable look = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    new int[] {alpha(ACCENTS[THEME_VALUES[i][0]], 0xD0), 0x22FFFFFF});
+            look.setCornerRadius(corner(20));
+            button(theme, "theme" + i, look, 20, () -> applyTheme(index));
+            themes.addView(theme, share(i == 0 ? 0 : 12));
+        }
+        page.addView(themes, top(12));
+
         page.addView(section("Màu nhấn"), top(24));
         LinearLayout swatches = row();
         swatches.setClipChildren(false);
@@ -556,16 +625,34 @@ public class MainActivity extends Activity {
         choice(page, "corner", "Độ bo góc", "Hình dạng thẻ và nút", CORNERS);
         choice(page, "wall", "Hình nền", "Đen OLED dễ chịu ban đêm", WALLS);
         choice(page, "navside", "Thanh điều hướng", "Bên trái hoặc bên dưới", NAVS);
+        choice(page, "glass", "Độ đậm của thẻ", "Áp dụng cho kiểu Kính mờ", GLASS);
+
+        page.addView(section("Khi chọn bằng remote"), top(24));
+        choice(page, "focus", "Kiểu đánh dấu", "Cách nút đang chọn nổi lên", FOCUS);
+        choice(page, "zoom", "Độ phóng to", "Nút đang chọn to lên bao nhiêu", ZOOM);
+        page.addView(toggleRow("noanim", "Tắt hiệu ứng chuyển trang", "Đổi mục hiện ngay, không trượt",
+                hidden("noanim")), top(10));
 
         page.addView(section("Chữ và khoảng cách"), top(24));
         choice(page, "font", "Cỡ chữ", "Chọn Lớn nếu ngồi xa TV", FONTS);
         choice(page, "scale", "Mật độ", "Khoảng cách và kích thước các nút", DENSITY);
+        choice(page, "margin", "Lề màn hình", "Chọn Rộng nếu TV bị cắt mất mép", MARGIN);
+        page.addView(toggleRow("contrast", "Chữ tương phản cao", "Dòng mô tả hiện màu trắng",
+                hidden("contrast")), top(10));
         page.addView(toggleRow("nolabels", "Ẩn tên trên thanh điều hướng", "Chỉ còn biểu tượng",
                 Store.get(this).getBoolean("nolabels", false)), top(10));
         page.addView(toggleRow("nozoom", "Tắt hiệu ứng phóng to", "Nút đang chọn không nhô lên",
                 Store.get(this).getBoolean("nozoom", false)), top(10));
 
         page.addView(section("Trang chủ"), top(24));
+        input(page, "title", "Tiêu đề riêng, để trống là Tizen Voice",
+                Store.get(this).getString("title", ""), "Lưu", value -> save("title", value));
+        choice(page, "order", "Thứ tự nội dung", "Phần nào hiện lên trước", ORDER);
+        choice(page, "cols", "Gợi ý mỗi hàng", "Số ô gợi ý trên một hàng", COLUMNS);
+        page.addView(toggleRow("showDate", "Hiện ngày cạnh đồng hồ", "Dạng ngày/tháng",
+                hidden("showDate")), top(10));
+        page.addView(toggleRow("clock12", "Đồng hồ 12 giờ", "Hiện thêm sáng, chiều", hidden("clock12")),
+                top(10));
         page.addView(toggleRow("noclock", "Ẩn đồng hồ", "Không hiện giờ ở góc trên",
                 Store.get(this).getBoolean("noclock", false)), top(10));
         page.addView(toggleRow("hideHero", "Ẩn thẻ trạng thái", "Bỏ thẻ lớn ở đầu Trang chủ",
@@ -573,13 +660,17 @@ public class MainActivity extends Activity {
         page.addView(nav("reset", "Khôi phục giao diện gốc", "Đặt lại màu, hình nền, kiểu và cỡ chữ", "Đặt lại",
                 () -> {
                     SharedPreferences.Editor editor = Store.get(this).edit();
-                    for (String key : new String[] {"accent", "style", "wall", "corner", "font", "navside",
-                            "scale", "nolabels", "nozoom", "noclock", "hideHero"}) {
-                        editor.remove(key);
-                    }
+                    for (String key : LOOK_KEYS) editor.remove(key);
                     editor.apply();
                     render("reset");
                 }), top(24));
+    }
+
+    private void applyTheme(int index) {
+        int[] v = THEME_VALUES[index];
+        Store.get(this).edit().putInt("accent", v[0]).putInt("wall", v[1]).putInt("style", v[2])
+                .putInt("corner", v[3]).apply();
+        render("theme" + index);
     }
 
     /** Xem trước kiểu thẻ, màu nhấn và hình nền hiện tại. */
@@ -587,12 +678,12 @@ public class MainActivity extends Activity {
         LinearLayout box = column();
         box.setPadding(dp(24), dp(22), dp(24), dp(22));
         box.setBackground(surface(24));
-        box.addView(text("Xem trước", 13, MUTED, true));
+        box.addView(text("Xem trước", 13, muted(), true));
         LinearLayout sample = row();
         sample.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout texts = column();
         texts.addView(text("Tìm nhạc trẻ", 18, Color.WHITE, true));
-        texts.addView(text("Mở trên TizenTube", 13, MUTED, false), top(2));
+        texts.addView(text("Mở trên TizenTube", 13, muted(), false), top(2));
         sample.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
         sample.addView(pill("Mở", accent), wrap(12));
         box.addView(sample, top(12));
@@ -692,7 +783,9 @@ public class MainActivity extends Activity {
                     for (String key : new String[] {"expanded", "wait", "intercept", "resend", "resendDelay",
                             "toast", "close", "beep", "paused", "pauseUntil", "accent", "style", "wall", "corner",
                             "font", "navside", "nolabels", "nozoom", "noclock", "scale", "quiet", "autoNight",
-                            "hideHero", "hideTimers", "hideQuick", "hideSearch", "nogreet"}) {
+                            "hideHero", "hideTimers", "hideQuick", "hideSearch", "nogreet", "glass",
+                            "focus", "zoom", "cols", "order", "margin", "contrast", "showDate",
+                            "clock12", "noanim", "title"}) {
                         editor.remove(key);
                     }
                     editor.apply();
@@ -775,7 +868,7 @@ public class MainActivity extends Activity {
         box.setPadding(dp(22), dp(16), dp(22), dp(16));
         LinearLayout texts = column();
         texts.addView(text(title, 16, Color.WHITE, true));
-        if (sub != null && !sub.isEmpty()) texts.addView(text(sub, 13, MUTED, false), top(3));
+        if (sub != null && !sub.isEmpty()) texts.addView(text(sub, 13, muted(), false), top(3));
         box.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
         if (trailing != null) box.addView(trailing, wrap(16));
         button(box, tag, surface(22), 22, run);
@@ -794,7 +887,7 @@ public class MainActivity extends Activity {
         icon.setPadding(dp(11), dp(11), dp(11), dp(11));
         box.addView(icon, new LinearLayout.LayoutParams(dp(50), dp(50)));
         box.addView(text(label, 15, Color.WHITE, true), top(16));
-        box.addView(text(sub, 12, MUTED, false), top(4));
+        box.addView(text(sub, 12, muted(), false), top(4));
         button(box, tag, surface(24), 24, run);
         return box;
     }
@@ -828,13 +921,13 @@ public class MainActivity extends Activity {
     }
 
     private TextView section(String title) {
-        TextView t = text(title.toUpperCase(Locale.ROOT), 12, MUTED, true);
+        TextView t = text(title.toUpperCase(Locale.ROOT), 12, muted(), true);
         t.setLetterSpacing(0.08f);
         return t;
     }
 
     private View emptyState(String message) {
-        TextView t = text(message, 15, MUTED, false);
+        TextView t = text(message, 15, muted(), false);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(24), dp(48), dp(24), dp(48));
         return t;
@@ -846,7 +939,7 @@ public class MainActivity extends Activity {
         box.setPadding(dp(22), dp(18), dp(22), dp(18));
         box.setBackground(surface(22));
         if (title != null) box.addView(text(title, 15, Color.WHITE, true));
-        box.addView(text(body, 14, title == null ? Color.WHITE : MUTED, false), title == null ? top(0) : top(6));
+        box.addView(text(body, 14, title == null ? Color.WHITE : muted(), false), title == null ? top(0) : top(6));
         return box;
     }
 
@@ -894,12 +987,15 @@ public class MainActivity extends Activity {
         v.setOnClickListener(x -> run.run());
         v.setOnFocusChangeListener((x, focused) -> {
             boolean zoom = focused && !Store.get(this).getBoolean("nozoom", false);
-            float scale = zoom ? 1.04f : 1f;
+            float scale = zoom ? ZOOM_SCALE[Store.number(this, "zoom")] : 1f;
             x.animate().scaleX(scale).scaleY(scale).setDuration(120).start();
         });
     }
 
     private Drawable focusDrawable(int radius) {
+        int focus = Store.number(this, "focus");
+        if (focus == 1) return rounded(0x33FFFFFF, accent, 3, radius);
+        if (focus == 2) return rounded(alpha(accent, 0xF2), 0xFFFFFFFF, 1, radius);
         return rounded(0x33FFFFFF, 0xFFFFFFFF, 2, radius);
     }
 
@@ -909,7 +1005,8 @@ public class MainActivity extends Activity {
         if (style == 1) return rounded(0xFF2A3346, 0, 0, radius);
         if (style == 2) return rounded(0x00000000, 0x66FFFFFF, 1, radius);
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] {0x3DFFFFFF, 0x14FFFFFF});
+                new int[] {alpha(Color.WHITE, GLASS_ALPHA[Store.number(this, "glass")][0]),
+                        alpha(Color.WHITE, GLASS_ALPHA[Store.number(this, "glass")][1])});
         d.setCornerRadius(corner(radius));
         d.setStroke(dp(1), 0x40FFFFFF);
         return d;
@@ -1015,6 +1112,7 @@ public class MainActivity extends Activity {
         Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN");
+        intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L);
         try {
             startActivityForResult(intent, 1);
         } catch (RuntimeException e) {
@@ -1076,7 +1174,7 @@ public class MainActivity extends Activity {
                             break;
                         }
                     }
-                    if (buildOf(tag) > buildOf(version()) && !url.isEmpty()) {
+                    if (buildOf(tag) > installedBuild() && !url.isEmpty()) {
                         text = "Có bản mới " + tag.replaceFirst("^v", "") + ".";
                     } else {
                         url = "";
@@ -1139,7 +1237,16 @@ public class MainActivity extends Activity {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
-    /** Số build, lấy từ phần sau dấu chấm cuối: "3.1.12" hoặc "v3.1.12" cho 12. */
+    /** Mã phiên bản đang cài, không phụ thuộc tên hiển thị. */
+    private int installedBuild() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (PackageManager.NameNotFoundException e) {
+            return 0;
+        }
+    }
+
+    /** Số build của một tag, lấy từ phần sau dấu chấm cuối: "v3.1.1.25" cho 25. */
     private static int buildOf(String version) {
         String last = version.substring(version.lastIndexOf('.') + 1).replaceAll("\\D", "");
         return Integer.parseInt(last);
