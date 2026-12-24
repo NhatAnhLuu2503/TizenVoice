@@ -14,6 +14,20 @@ jobs:
       BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v5
+      - name: Giải nén file zip tải lên
+        run: |
+          for f in TizenVoice*.zip; do
+            [ -f "$f" ] || continue
+            unzip -o "$f" 'app/*' README.md
+            git rm -q "$f"
+          done
+          git add app README.md
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -qm "Cập nhật mã nguồn từ file zip"
+            git push
+          fi
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v5
@@ -36,7 +50,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: >
           gh release create "v$VERSION.$BUILD_NUMBER" "TizenVoice-$VERSION.apk"
-          --target "${{ github.sha }}"
+          --target "$(git rev-parse HEAD)"
           --title "Tizen Voice $VERSION"
           --notes-file app/ghi_chu.md
           --latest
