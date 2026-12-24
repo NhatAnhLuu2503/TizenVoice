@@ -77,6 +77,14 @@ public final class Command {
         return text.length() > 60 ? 900 : text.length() > 30 ? 400 : 0;
     }
 
+    /** Hai lần đọc là cùng một câu đang nói dở: trùng phần đầu. */
+    static boolean sameSentence(String a, String b) {
+        String x = clean(a);
+        String y = clean(b);
+        int need = Math.min(8, Math.min(x.length(), y.length()));
+        return need > 0 && x.regionMatches(0, y, 0, need);
+    }
+
     static boolean containsAny(String text, String list) {
         for (String item : list.split(",")) {
             String w = clean(item);

@@ -134,13 +134,10 @@ public class VoiceService extends AccessibilityService {
      * Kết quả liên quan nằm bên dưới nên bị bỏ qua.
      */
     private void handle(List<String[]> texts) {
-        // Assistant báo lỗi: huỷ lệnh đang chờ, không đọc dòng báo lỗi như một câu nói.
+        // Assistant báo lỗi (hay gặp với câu dài): không đọc dòng báo lỗi, nhưng câu đã nghe được
+        // trước đó vẫn được gửi đi.
         for (String[] item : texts) {
-            if (Command.isError(item[1])) {
-                handler.removeCallbacks(act);
-                pendingQuery = null;
-                return;
-            }
+            if (Command.isError(item[1])) return;
         }
         Collections.sort(texts, (x, y) -> Integer.compare(Integer.parseInt(x[2]), Integer.parseInt(y[2])));
         String[] line = null;
@@ -190,6 +187,8 @@ public class VoiceService extends AccessibilityService {
             extra++;
         }
         String text = joined.toString();
+        // Đang chờ gửi một câu: chữ khác (câu trả lời, gợi ý của Assistant) không được huỷ hay thay nó.
+        if (pendingQuery != null && !queryView && !Command.sameSentence(pending, text)) return;
         String query = Store.route(this, text);
         if (query == null) {
             handler.removeCallbacks(act);

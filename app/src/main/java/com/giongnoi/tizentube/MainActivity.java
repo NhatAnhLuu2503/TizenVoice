@@ -804,6 +804,7 @@ public class MainActivity extends Activity {
                 "adb shell settings put secure enabled_accessibility_services "
                         + getPackageName() + "/" + getPackageName() + ".VoiceService\n"
                         + "adb shell settings put secure accessibility_enabled 1"), top(12));
+        page.addView(card("Bản đang cài", version() + " (số build " + installedBuild() + ")"), top(12));
         page.addView(card("Lần mở TizenTube gần nhất", Store.get(this).getString("lastOpen", "Chưa có")), top(12));
         page.addView(codeCard("Chữ đọc được từ Assistant (dùng để sửa lỗi)",
                 Store.get(this).getString("seen", "Chưa đọc được chữ nào.")), top(12));
@@ -870,7 +871,13 @@ public class MainActivity extends Activity {
         texts.addView(text(title, 16, Color.WHITE, true));
         if (sub != null && !sub.isEmpty()) texts.addView(text(sub, 13, muted(), false), top(3));
         box.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
-        if (trailing != null) box.addView(trailing, wrap(16));
+        if (trailing != null) {
+            // Giữ kích thước riêng của công tắc, nếu không nền sẽ co sát vào núm tròn.
+            ViewGroup.LayoutParams own = trailing.getLayoutParams();
+            LinearLayout.LayoutParams p = own == null ? wrap(16) : (LinearLayout.LayoutParams) own;
+            p.leftMargin = dp(16);
+            box.addView(trailing, p);
+        }
         button(box, tag, surface(22), 22, run);
         return box;
     }
@@ -899,17 +906,21 @@ public class MainActivity extends Activity {
     /** Công tắc vẽ bằng hai khung: nền và núm tròn. */
     private View toggle(boolean on) {
         FrameLayout track = new FrameLayout(this);
-        track.setBackground(rounded(on ? alpha(accent, 0xE6) : 0x33FFFFFF, 0, 0, 16));
+        GradientDrawable base = new GradientDrawable();
+        base.setCornerRadius(dp(16));
+        base.setColor(on ? accent : 0x80000000);
+        base.setStroke(dp(2), on ? Color.WHITE : 0x99FFFFFF);
+        track.setBackground(base);
         View knob = new View(this);
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(Color.WHITE);
+        circle.setColor(on ? Color.WHITE : 0xFFB8C0D0);
         knob.setBackground(circle);
         FrameLayout.LayoutParams kp = new FrameLayout.LayoutParams(dp(22), dp(22));
         kp.gravity = (on ? Gravity.END : Gravity.START) | Gravity.CENTER_VERTICAL;
-        kp.setMargins(dp(3), 0, dp(3), 0);
+        kp.setMargins(dp(4), 0, dp(4), 0);
         track.addView(knob, kp);
-        track.setLayoutParams(new LinearLayout.LayoutParams(dp(54), dp(30)));
+        track.setLayoutParams(new LinearLayout.LayoutParams(dp(60), dp(32)));
         return track;
     }
 
